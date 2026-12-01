@@ -3,6 +3,7 @@
 mod attention;
 mod backtrack;
 mod cambrian;
+mod cataclysm;
 mod caterpillar;
 mod caustic;
 mod chladni;
@@ -96,6 +97,7 @@ pub static ROSTER: &[Recipe] = &[
     popcorn::RECIPE,
     neuron::RECIPE,
     koi::RECIPE,
+    cataclysm::RECIPE,
 ];
 
 /// The stock recipe named `name`.
