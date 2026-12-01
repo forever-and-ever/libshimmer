@@ -2,6 +2,7 @@
 
 mod attention;
 mod backtrack;
+mod belousov;
 mod cambrian;
 mod cataclysm;
 mod caterpillar;
@@ -15,15 +16,18 @@ mod fortress;
 mod frost;
 mod gridlock;
 mod hi_fi;
+mod kintsugi;
 mod koi;
 mod komorebi;
 mod lava_lamp;
 mod lfsr;
 mod logit;
+mod loom;
 mod moth;
 mod mycelium;
 mod neon;
 mod neuron;
+mod orrery;
 mod phyllotaxis;
 mod popcorn;
 mod prism;
@@ -42,6 +46,7 @@ use crate::recipe::Recipe;
 const OPUS: &str = "Claude Opus 5.5";
 const DEEPSEEK: &str = "DeepSeek V4.1 Flash 1017";
 const USER: &str = "The User";
+const GEMINI: &str = "Gemini";
 const FABLE: &str = "Claude Fable 5.2";
 
 /// The stock recipes, in the order a picker shows them.
@@ -71,6 +76,10 @@ pub static ROSTER: &[Recipe] = &[
     yo_yo::RECIPE,
     fortress::RECIPE,
     hi_fi::RECIPE,
+    kintsugi::RECIPE,
+    orrery::RECIPE,
+    belousov::RECIPE,
+    loom::RECIPE,
     attention::RECIPE,
     logit::RECIPE,
     backtrack::RECIPE,
