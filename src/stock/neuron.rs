@@ -1,18 +1,25 @@
 //! Neuron: one nerve cell, laid along the line. The mark is its dendrites and its body, the caption
 //! its axon, the tail the synapse at its end and the dendrite of the next cell. Work arrives at
-//! the dendrites and charges the body; at threshold the body fires, and the spike runs down the
-//! axon: a hot front where sodium rushes in, and behind it a violet wake where the membrane has
-//! not yet recovered and cannot fire again. At the end it empties vesicles into the cleft, fewer
-//! when it has just fired, and the next cell stirs.
+//! the dendrites and charges the body, and at threshold the body fires.
 //!
-//! The axon is Hodgkin and Huxley's membrane, their 1952 squid axon with its own constants, a patch
-//! under every letter and current leaking between neighbors, slowed some twenty times. The body is
-//! only an integrator. So the rate of firing follows the work until the axon refuses: asked to
-//! fire into its own wake, it drops the spike, as a real one does.
+//! The axon is myelinated. Sheaths wrap it, a word to a sheath and a long word to two, and between
+//! them it lies bare at the nodes of Ranvier: the blanks, the first letter and the last. Only a
+//! node can fire. Under a sheath the membrane neither leaks nor holds much charge, so the current
+//! of one node's spike runs ahead through the sheath, quick and fading, until it lifts the next
+//! node over its threshold and the spike is made afresh: it leaps from node to node. Behind it
+//! each node lies spent, in violet, and cannot fire again yet. At the end it empties vesicles
+//! into the cleft, fewer when it has just fired, and the next cell stirs.
+//!
+//! A node is Hodgkin and Huxley's membrane, their 1952 squid axon with its own constants, slowed
+//! some thirty times; a patch of it or of sheath lies under every letter, and current passes
+//! between neighbors. The body is only an integrator. So the rate of firing follows the work
+//! until the axon refuses: asked to fire into its own wake, it drops the spike, as a real one does.
+
+use std::f64::consts::PI;
 
 use super::FABLE;
 use crate::Spell;
-use crate::kit::{AZURE, LIME, Rng, SUN, TANGERINE, VIOLET, WHITE, lag, ramp, smooth};
+use crate::kit::{AZURE, LIME, Rng, SUN, TANGERINE, VIOLET, WHITE, lag, ramp, real, smooth};
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
@@ -27,12 +34,19 @@ pub(super) const RECIPE: Recipe = Recipe {
 };
 
 /// Milliseconds of the membrane's time to a tick, and to a step of its integration.
-const STRETCH: f64 = 1.5;
+const STRETCH: f64 = 1.0;
 const STEP: f64 = 0.05;
-/// The conductance between neighboring patches, which sets how fast a spike travels, and the most
-/// patches an axon has.
-const AXIAL: f64 = 0.12;
+/// The most patches an axon has, and the most letters one sheath covers: under a longer one the
+/// current would fade before it reached the next node.
 const REACH: usize = 160;
+const LONGEST: usize = 7;
+/// The conductance between two bare patches, and into or out of a patch of sheath.
+const AXIAL: f64 = 0.12;
+const SHEATHED: f64 = 1.6;
+/// What a patch under a sheath leaks, the potential it leaks toward, and the charge it holds,
+/// where a bare patch holds 1.
+const SEALED: (f64, f64) = (0.005, -65.0);
+const INSULATED: f64 = 0.15;
 /// The current the body drives into the first patch when it fires, and for how many milliseconds.
 const KICK: f64 = 45.0;
 const KICKED: f64 = 1.0;
@@ -65,9 +79,11 @@ impl Patch {
         smooth(-55.0, 20.0, self.peak)
     }
 
-    /// How much of its sodium is still inactivated, from 0 at rest to 1 just behind a spike.
+    /// How spent the patch is, from 0 at rest to 1 just behind a spike: how much of its sodium
+    /// is still inactivated, or how far the potential has sunk below rest.
     fn spent(self) -> f64 {
-        (1.0 - self.gates[1] / Self::REST.gates[1]).clamp(0.0, 1.0)
+        let inactivated = (1.0 - self.gates[1] / Self::REST.gates[1]).clamp(0.0, 1.0);
+        inactivated.sqrt().max(smooth(-66.0, -76.0, self.volts))
     }
 }
 
@@ -97,9 +113,55 @@ fn rates(volts: f64) -> [(f64, f64); 3] {
     ]
 }
 
+/// Each run of letters under one sheath: where it starts, and its length.
+fn sheaths(bare: &[bool]) -> Vec<(usize, usize)> {
+    let mut runs = Vec::new();
+    let mut from = 0;
+    while from < bare.len() {
+        let run = bare[from..].iter().take_while(|bare| !**bare).count();
+        if run > 0 {
+            runs.push((from, run));
+        }
+        from += run.max(1);
+    }
+    runs
+}
+
+/// Wraps the caption's axon: nothing at a node, and under a sheath how far it bulges there, from
+/// 0 at its ends to 1 at its middle.
+fn wrap(stage: &Stage) -> Vec<Option<f64>> {
+    let mut bare: Vec<bool> = stage
+        .caption
+        .iter()
+        .map(|letter| letter.trim().is_empty())
+        .collect();
+    let last = bare.len().saturating_sub(1);
+    for end in [0, last] {
+        if let Some(bare) = bare.get_mut(end) {
+            *bare = true;
+        }
+    }
+    for (from, run) in sheaths(&bare) {
+        let pieces = (run + 1).div_ceil(LONGEST + 1);
+        for cut in 1..pieces {
+            bare[from + cut * run / pieces] = true;
+        }
+    }
+    let mut wrapped = vec![None; bare.len()];
+    for (from, run) in sheaths(&bare) {
+        for along in 0..run {
+            wrapped[from + along] = Some((PI * (real(along) + 0.5) / real(run)).sin());
+        }
+    }
+    wrapped
+}
+
 struct Neuron {
     rng: Rng,
     axon: Vec<Patch>,
+    /// The caption the axon was wrapped for, and its wrapping.
+    wrapped: i64,
+    sheath: Vec<Option<f64>>,
     /// The axon's potentials before a step, which its patches read their neighbors from.
     before: Vec<f64>,
     /// The body's charge toward its threshold, and the threshold, which wanders.
@@ -123,6 +185,8 @@ impl Neuron {
         Self {
             rng: Rng::new(seed),
             axon: Vec::new(),
+            wrapped: 0,
+            sheath: Vec::new(),
             before: Vec::new(),
             charge: 0.0,
             threshold: 1.0,
@@ -136,6 +200,10 @@ impl Neuron {
         }
     }
 
+    fn bare(&self, i: usize) -> bool {
+        self.sheath.get(i).copied().flatten().is_none()
+    }
+
     /// Moves the membrane one step. Each gate and each potential relaxes exactly toward where its
     /// present surroundings would hold it, which no size of step can upset.
     fn step(&mut self) {
@@ -143,29 +211,44 @@ impl Neuron {
         self.before
             .extend(self.axon.iter().map(|patch| patch.volts));
         let last = self.axon.len().saturating_sub(1);
-        for (i, patch) in self.axon.iter_mut().enumerate() {
-            for (gate, (opens, closes)) in patch.gates.iter_mut().zip(rates(patch.volts)) {
-                let settled = opens / (opens + closes);
-                *gate = settled + (*gate - settled) * (-STEP * (opens + closes)).exp();
-            }
-            let [m, h, n] = patch.gates;
-            let (sodium, potassium) = (SODIUM.0 * m.powi(3) * h, POTASSIUM.0 * n.powi(4));
-            let mut pull = sodium + potassium + LEAK.0;
-            let mut drive = sodium * SODIUM.1 + potassium * POTASSIUM.1 + LEAK.0 * LEAK.1;
+        for i in 0..self.axon.len() {
+            let bare = self.bare(i);
+            let mut patch = self.axon[i];
+            let (mut pull, mut drive, holds) = if bare {
+                for (gate, (opens, closes)) in patch.gates.iter_mut().zip(rates(patch.volts)) {
+                    let settled = opens / (opens + closes);
+                    *gate = settled + (*gate - settled) * (-STEP * (opens + closes)).exp();
+                }
+                let [m, h, n] = patch.gates;
+                let (sodium, potassium) = (SODIUM.0 * m.powi(3) * h, POTASSIUM.0 * n.powi(4));
+                (
+                    sodium + potassium + LEAK.0,
+                    sodium * SODIUM.1 + potassium * POTASSIUM.1 + LEAK.0 * LEAK.1,
+                    1.0,
+                )
+            } else {
+                (SEALED.0, SEALED.0 * SEALED.1, INSULATED)
+            };
             for beside in [i.checked_sub(1), (i < last).then_some(i + 1)]
                 .into_iter()
                 .flatten()
             {
-                pull += AXIAL;
-                drive += AXIAL * self.before[beside];
+                let passes = if bare && self.bare(beside) {
+                    AXIAL
+                } else {
+                    SHEATHED
+                };
+                pull += passes;
+                drive += passes * self.before[beside];
             }
             if i == 0 && self.kick > 0.0 {
                 drive += KICK;
             }
             let settled = drive / pull;
-            patch.volts =
-                (settled + (patch.volts - settled) * (-STEP * pull).exp()).clamp(-100.0, 60.0);
+            patch.volts = (settled + (patch.volts - settled) * (-STEP * pull / holds).exp())
+                .clamp(-100.0, 60.0);
             patch.peak = patch.peak.max(patch.volts);
+            self.axon[i] = patch;
         }
         self.kick -= STEP;
     }
@@ -178,13 +261,17 @@ impl Shader for Neuron {
         reason = "A tick is a whole number of steps: two positive constants' rounded quotient."
     )]
     fn tick(&mut self, stage: &Stage) {
+        if stage.captions != self.wrapped {
+            self.wrapped = stage.captions;
+            self.sheath = wrap(stage);
+        }
         self.axon
             .resize(stage.caption.len().min(REACH), Patch::REST);
         let fresh = (f64::from(stage.fresh()) / 4.0).min(1.0);
         self.heard = fresh.max(lag(self.heard, 0.0, 0.08));
         let work = stage.flow(/*window*/ 0.3) / 100.0;
         let rate = match stage.spell {
-            Spell::Busy => 1.4 * work.powf(0.8),
+            Spell::Busy => 1.1 * work.sqrt(),
             // left alone, a cell still fires now and then
             Spell::Wait => 0.2,
             Spell::Idle => 0.0,
@@ -224,7 +311,7 @@ impl Shader for Neuron {
         ];
         let membrane = |patch: Patch| -> (Rgb, f64) {
             let fired = patch.fired();
-            let ink = ramp(&hot, fired).blend(ramp(&wake, patch.spent().sqrt()), fired.powf(0.6));
+            let ink = ramp(&hot, fired).blend(ramp(&wake, patch.spent()), fired.powf(0.6));
             (ink, fired)
         };
         canvas.letters = stage.letters(|i, _| {
@@ -233,10 +320,14 @@ impl Shader for Neuron {
             };
             let (ink, fired) = membrane(patch);
             let ink = Ink::default().fg(ink).bold(fired > 0.5);
-            if fired > 0.05 {
-                ink.bg(SUN.blend(palette.bg, 0.3 * fired))
-            } else {
-                ink
+            match self.sheath.get(i).copied().flatten() {
+                // the sheath is fat, pale against the ground and thickest at its middle
+                Some(bulge) => {
+                    let myelin = palette.fg.blend(palette.bg, 0.05 + 0.1 * bulge);
+                    ink.bg(SUN.blend(myelin, 0.3 * fired))
+                }
+                None if fired > 0.05 => ink.bg(SUN.blend(palette.bg, 0.5 * fired)),
+                None => ink,
             }
         });
         let transmitter = palette.legible(LIME);
@@ -264,7 +355,7 @@ impl Shader for Neuron {
     }
 
     fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
-        let grey = palette.grey(0.45);
+        let grey = palette.grey(0.55);
         let charge = (self.charge / self.threshold).min(1.0);
         let body = ramp(
             &[grey, palette.legible(TANGERINE), palette.legible(SUN)],
