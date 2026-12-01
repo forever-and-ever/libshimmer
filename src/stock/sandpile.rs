@@ -1,10 +1,15 @@
-//! Sandpile: grains enter six piles and avalanche into their neighbours.
+//! Sandpile: the caption is a bed of sand, a grain or none on every letter. Work drops grains, and
+//! a letter holding two topples, tossing each to a neighbor at random, which may topple in turn:
+//! slides start anywhere and run as far as chance takes them, most a letter or two, a few the
+//! whole caption, sand sifting away as it tumbles and spilling off the ends. A trickle of work sets
+//! slides off one at a time; hard work keeps the bed churning. The mark records the latest slides' sizes, the slide
+//! under way growing at its right.
 
 use super::DEEPSEEK;
-use crate::kit::{CORAL, GOLD, STEEL, TANGERINE, bump, hash, ramp};
-use crate::paint::{Ink, Palette};
+use crate::kit::{CORAL, GOLD, Rng, STEEL, TANGERINE, WHITE, ramp, real};
+use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
-use crate::stage::{Canvas, Shader, Stage};
+use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 
 pub(super) const RECIPE: Recipe = Recipe {
     name: "Sandpile",
@@ -12,109 +17,154 @@ pub(super) const RECIPE: Recipe = Recipe {
     credit: DEEPSEEK,
     needs: Glyphs::BASE,
     listens: false,
-    summon: |_| Box::<Sandpile>::default(),
+    summon: |seed| Box::new(Sandpile::new(seed)),
 };
 
-const PILES: usize = 6;
-const GRAIN: u64 = 8;
-/// Seconds an avalanche lights the caption.
-const SLIDE: f64 = 0.9;
-const WAVE: f64 = 50.0;
-const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+const SAND: Rgb = Rgb(222.0, 184.0, 116.0);
+/// Quanta that drop a grain, and the most grains a tick drops.
+const GRAIN: u32 = 40;
+const DROPS: u32 = 8;
+/// The odds that a tossed grain sifts away, which keep most slides short and a few long.
+const SIFT: f64 = 0.05;
+/// The odds that a letter new to the bed holds a grain: about the share that do in a bed poised
+/// to slide.
+const POISED: f64 = 0.72;
+/// Seconds a toppled letter glows.
+const GLOW: f64 = 0.3;
+/// Finished slides the mark records, and the topples that fill a bar: a longer slide starts
+/// another.
+const RECORD: usize = 5;
+const GREATEST: usize = 63;
 
 struct Sandpile {
-    heights: [u16; PILES],
-    seen: u64,
-    at: f64,
+    rng: Rng,
+    /// Each letter's grains, and its glow from its last topple.
+    sand: Vec<u32>,
+    glow: Vec<f64>,
+    /// Quanta toward the next grain.
+    owed: u32,
+    /// The topples of the slide under way, and of the slides before it, the latest last.
+    slide: usize,
+    record: [usize; RECORD],
 }
 
-impl Default for Sandpile {
-    fn default() -> Self {
+impl Sandpile {
+    fn new(seed: u64) -> Self {
         Self {
-            heights: [0; PILES],
-            seen: 0,
-            at: -SLIDE,
+            rng: Rng::new(seed),
+            sand: Vec::new(),
+            glow: Vec::new(),
+            owed: 0,
+            slide: 0,
+            record: [0; RECORD],
         }
     }
+
+    /// Topples every letter holding two grains once, and counts them.
+    fn sweep(&mut self) -> usize {
+        // sand tossed onto a letter this sweep waits for the next
+        let unstable: Vec<usize> = (0..self.sand.len())
+            .filter(|&i| self.sand[i] >= 2)
+            .collect();
+        for &i in &unstable {
+            self.sand[i] -= 2;
+            self.glow[i] = 1.0;
+            for _ in 0..2 {
+                if self.rng.chance(SIFT) {
+                    continue;
+                }
+                let to = if self.rng.chance(0.5) {
+                    i.checked_sub(1)
+                } else {
+                    Some(i + 1)
+                };
+                // a grain tossed past either end is gone
+                if let Some(grains) = to.and_then(|to| self.sand.get_mut(to)) {
+                    *grains = grains.saturating_add(1);
+                }
+            }
+        }
+        unstable.len()
+    }
+
+    /// Closes the slide under way into the record.
+    fn settle(&mut self) {
+        self.record.rotate_left(1);
+        self.record[RECORD - 1] = self.slide;
+        self.slide = 0;
+    }
+}
+
+/// How full a slide of `topples` fills its bar, from 0 to 1.
+fn bar(topples: usize) -> f64 {
+    real(topples.min(GREATEST) + 1).log2() / 6.0
 }
 
 impl Shader for Sandpile {
     fn tick(&mut self, stage: &Stage) {
-        let target = stage.quanta / GRAIN;
-        if !stage.busy() {
-            self.seen = target;
-            return;
+        let width = stage.caption.len();
+        while self.sand.len() < width {
+            self.sand.push(u32::from(self.rng.chance(POISED)));
         }
-        while self.seen < target {
-            self.seen += 1;
-            let seed = i64::try_from(self.seen)
-                .unwrap_or(i64::MAX)
-                .saturating_mul(3)
-                .saturating_add(11);
-            let pile = if hash(seed) < 0.5 { 2 } else { 3 };
-            self.heights[pile] += 1;
-            let mut moved = 0;
-            for _ in 0..32 {
-                let mut any = false;
-                for i in 0..PILES {
-                    if self.heights[i] >= 4 {
-                        self.heights[i] -= 4;
-                        moved += 1;
-                        any = true;
-                        if i > 0 {
-                            self.heights[i - 1] += 1;
-                        }
-                        if i + 1 < PILES {
-                            self.heights[i + 1] += 1;
-                        }
-                    }
-                }
-                if !any {
-                    break;
-                }
+        self.sand.truncate(width);
+        self.glow.resize(width, 0.0);
+        let fade = (-TICK_SECS / GLOW).exp();
+        for glow in &mut self.glow {
+            *glow *= fade;
+        }
+        if stage.busy() && width > 0 {
+            self.owed = (self.owed + stage.fresh()).min(DROPS * GRAIN);
+            while self.owed >= GRAIN {
+                self.owed -= GRAIN;
+                let at = self.rng.below(width);
+                self.sand[at] = self.sand[at].saturating_add(1);
             }
-            if moved > 0 {
-                self.at = stage.t;
-            }
+        }
+        let topples = self.sweep();
+        self.slide += topples;
+        if self.slide > GREATEST || topples == 0 && self.slide > 0 {
+            self.settle();
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "A bar's level is in [0, 1]; rounding its scaled value deliberately selects a block glyph."
+    )]
     fn status(&self, stage: &Stage, palette: Palette, canvas: &mut Canvas) {
         let busy = stage.busy();
         let grey = palette.grey(/*alpha*/ 0.6);
-        let age = stage.t - self.at;
-        let sliding = busy && (0.0..SLIDE).contains(&age);
-        let span = f64::from(u32::try_from(stage.caption.len()).unwrap_or(u32::MAX));
         canvas.mark = self
-            .heights
+            .record
             .iter()
-            .map(|&height| {
-                let level = f64::from(height) / 5.0;
-                Ink::of(BLOCKS[usize::from(height.min(7))])
+            .chain([&self.slide])
+            .enumerate()
+            .map(|(slot, &topples)| {
+                let level = bar(topples);
+                Ink::of(BARS[(level * 7.0).round() as usize])
                     .fg(if busy {
                         ramp(&[STEEL, TANGERINE, CORAL], level)
                     } else {
                         grey
                     })
-                    .bold(busy && height >= 3)
+                    .bold(busy && slot == RECORD)
             })
             .collect();
         canvas.letters = stage.letters(|i, _| {
-            let distance =
-                (f64::from(u32::try_from(i).unwrap_or(u32::MAX)) - (span - 1.0) / 2.0).abs();
-            let lit = if sliding {
-                bump(distance - age * WAVE, /*width*/ 3.2)
+            let grains = self.sand.get(i).copied().unwrap_or(0);
+            let glow = self.glow.get(i).copied().unwrap_or(0.0);
+            let bed = if grains > 0 { SAND } else { STEEL };
+            let bed = bed.blend(grey, if busy { 0.55 } else { 0.25 });
+            let ink = Ink::default()
+                .fg(ramp(&[bed, TANGERINE, CORAL, WHITE], glow))
+                .bold(glow > 0.55);
+            if glow > 0.02 {
+                ink.bg(CORAL.blend(palette.bg, 0.36 * glow))
             } else {
-                0.0
-            };
-            let base = if lit > 0.0 { CORAL } else { STEEL };
-            let mut ink = Ink::default()
-                .fg(base.blend(grey, /*alpha*/ 0.24 + 0.54 * (1.0 - lit)))
-                .bold(busy && lit > 0.55);
-            if busy && lit > 0.0 {
-                ink = ink.bg(CORAL.blend(palette.bg, /*alpha*/ 0.36 * lit));
+                ink
             }
-            ink
         });
     }
 

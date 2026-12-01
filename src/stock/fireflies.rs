@@ -1,4 +1,5 @@
-//! Fireflies: every caption letter flashes on its own slow rhythm, and fast output pulls them into step.
+//! Fireflies: every caption letter flashes on its own slow rhythm, and fast output pulls them into
+//! step, until they flash as one and scatter, startled, to gather again.
 
 use std::f64::consts::TAU;
 
@@ -24,6 +25,8 @@ const RATE: f64 = 0.5;
 /// The share of a cycle a letter glows, and seconds the whole swarm glows when it locks.
 const FLASH: f64 = 0.14;
 const BURST: f64 = 1.5;
+/// The most of a cycle the burst throws a letter out of step.
+const SCATTER: f64 = 0.8;
 const DARK: Rgb = Rgb(112.0, 124.0, 94.0);
 const FIELD: Rgb = Rgb(205.0, 255.0, 90.0);
 const NIGHT: Rgb = Rgb(60.0, 70.0, 40.0);
@@ -61,7 +64,8 @@ impl Shader for Fireflies {
     /// The Kuramoto model: each oscillator is pulled toward the swarm's mean phase.
     #[expect(
         clippy::cast_possible_wrap,
-        reason = "Oscillator indices are bounded by the 32-element phase array."
+        clippy::cast_possible_truncation,
+        reason = "Oscillator indices are bounded by the 32-element phase array; the startle's noise deliberately samples the whole tick it falls on."
     )]
     fn tick(&mut self, stage: &Stage) {
         let lit = |i: usize| stage.caption.get(i).is_some_and(|letter| letter != " ");
@@ -95,6 +99,11 @@ impl Shader for Fireflies {
             && self.burst.is_none_or(|at| stage.t - at > 2.0 / RATE)
         {
             self.burst = Some(stage.t);
+            // the flash startles the swarm out of step, to gather again
+            let startled = (stage.t / TICK_SECS).round() as i64;
+            for (i, phase) in self.phases.iter_mut().enumerate() {
+                *phase = frac(*phase + SCATTER * hash(131 * i as i64 + startled));
+            }
         }
         self.coherence = coherence;
         self.mean = mean;

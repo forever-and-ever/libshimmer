@@ -1,10 +1,21 @@
-//! Supernova: a star grows with the output, lighting the caption farther as it heats, until it blows.
+//! Supernova: a star condenses from the output and burns as hot as the work that feeds it, red on
+//! a trickle, gold at a steady pace, blue-white on a torrent. Its light reaches farther along the
+//! caption as it swells, and it throbs as its fuel runs out. How it dies was settled by how hot it
+//! burned. A mild star sheds a slow shell and shrinks to a white dwarf; a hot one blows, its shock
+//! front crossing the caption, and leaves a pulsar sweeping its beam; the fiercest leaves a black
+//! hole, which drags the nearest letters dark. The next star condenses from what the work brings
+//! then. While the host waits the star cools and twinkles.
+
+use std::f64::consts::TAU;
 
 use super::OPUS;
-use crate::kit::{AZURE, CORAL, CYAN, ICE, SUN, TANGERINE, VIOLET, WHITE, chance, frac};
+use crate::kit::{
+    AZURE, CORAL, CYAN, ICE, MINT, Rng, SUN, TANGERINE, VIOLET, WHITE, bump, frac, lag, noise,
+    ramp, real, smooth,
+};
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
-use crate::stage::{Canvas, Shader, Stage};
+use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 
 pub(super) const RECIPE: Recipe = Recipe {
     name: "Supernova",
@@ -12,115 +23,263 @@ pub(super) const RECIPE: Recipe = Recipe {
     credit: OPUS,
     needs: Glyphs::BASE,
     listens: false,
-    summon: |_| Box::<Supernova>::default(),
+    summon: |seed| Box::new(Supernova::new(seed)),
 };
 
+/// A star's color by its heat, and the heat of the last, in hundreds of quanta a second.
 const STELLAR: [Rgb; 7] = [CORAL, TANGERINE, SUN, ICE, CYAN, AZURE, VIOLET];
+const HOTTEST: f64 = 2.4;
 const STARS: [char; 7] = ['·', '✦', '✶', '✷', '✸', '✹', '✺'];
-/// Quanta per stage of a star's life, when it goes nova, when the remnant settles, and when a new
-/// star is born.
-const STAGE: u64 = 40;
-const NOVA: u64 = 280;
-const REMNANT: u64 = 320;
-const LIFE: u64 = 360;
-/// Letters per second the shock front crosses, and seconds a letter takes to fade behind it.
+/// Quanta a middling star burns for each half a unit of heat past none: a hot star burns more
+/// fuel, and still faster.
+const FUEL: f64 = 350.0;
+/// The mean heat below which a star dies a white dwarf, and above which it leaves a black hole.
+const MILD: f64 = 0.45;
+const FIERCE: f64 = 1.25;
+/// The share of its fuel a star burns before it outshines the remnant it condensed around, and
+/// the share past which it throbs.
+const PROTOSTAR: f64 = 0.1;
+const UNSTABLE: f64 = 0.7;
+/// Seconds a dying star flashes, letters a second its shock front crosses, and seconds a letter
+/// takes to fade behind the front.
+const FLASH: f64 = 0.25;
 const FRONT: f64 = 30.0;
 const FADE: f64 = 0.7;
+/// Seconds a mild star takes to shrink, letters a second its shell drifts, and seconds the shell
+/// lingers.
+const SHRINK: f64 = 1.0;
+const SHELL: f64 = 8.0;
+const LINGER: f64 = 2.2;
+/// Seconds a pulsar takes to turn, and letters a second its beam sweeps.
+const SPIN: f64 = 0.6;
+const BEAM: f64 = 40.0;
 
-#[derive(Default)]
+/// What a star leaves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fate {
+    Dwarf,
+    Pulsar,
+    Hole,
+}
+
+impl Fate {
+    /// Seconds a death holds a caption of `width` letters before the next star condenses.
+    fn blast(self, width: f64) -> f64 {
+        match self {
+            Fate::Dwarf => SHRINK,
+            Fate::Pulsar | Fate::Hole => width / FRONT,
+        }
+    }
+}
+
+/// A star's death: when, what it left, and how hot it burned at the last.
+#[derive(Clone, Copy)]
+struct Death {
+    at: f64,
+    fate: Fate,
+    heat: f64,
+}
+
 struct Supernova {
-    /// When the current star went nova.
-    nova: f64,
+    seed: i64,
+    rng: Rng,
+    /// The star's heat: the quantum rate in hundreds a second, smoothed.
+    heat: f64,
+    /// How brightly it shines, from a waiting star's glimmer to 1.
+    shine: f64,
+    /// The share of its fuel the star has burned, and the heat it burned it at, summed.
+    burnt: f64,
+    tempered: f64,
+    /// The quanta this star burns for each half a unit of heat.
+    fuel: f64,
+    /// The throb's phase in turns.
+    throb: f64,
+    /// The latest death.
+    death: Option<Death>,
+}
+
+/// The color of a star at `heat`.
+fn hue(heat: f64) -> Rgb {
+    ramp(&STELLAR, heat / HOTTEST)
+}
+
+impl Supernova {
+    fn new(seed: u64) -> Self {
+        Self {
+            seed: seed.cast_signed(),
+            rng: Rng::new(seed),
+            heat: 0.0,
+            shine: 0.3,
+            burnt: 0.0,
+            tempered: 0.0,
+            fuel: FUEL,
+            throb: 0.0,
+            death: None,
+        }
+    }
+
+    /// How unstable the star is, from 0 to 1 as its fuel runs out.
+    fn unrest(&self) -> f64 {
+        smooth(UNSTABLE, 1.0, self.burnt)
+    }
+
+    /// The star's glyph: larger as it burns, flinching as it throbs and as it twinkles in wait.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "The burnt share is in [0, 1]; flooring its scaled value deliberately selects a glyph, clamped to the last."
+    )]
+    fn star(&self, stage: &Stage) -> char {
+        let size = ((self.burnt * real(STARS.len())) as usize).min(STARS.len() - 1);
+        let flinch = if stage.busy() {
+            self.unrest() > 0.0 && (TAU * self.throb).sin() < -0.4
+        } else {
+            noise(stage.t * 1.5, self.seed.wrapping_add(1)) < 0.35
+        };
+        STARS[size.saturating_sub(usize::from(flinch))]
+    }
 }
 
 impl Shader for Supernova {
     fn tick(&mut self, stage: &Stage) {
-        let crossings = |quanta: u64| (quanta + LIFE - NOVA) / LIFE;
-        if crossings(stage.quanta) > crossings(stage.quanta - u64::from(stage.fresh())) {
-            self.nova = stage.t;
+        let busy = stage.busy();
+        let flow = if busy {
+            stage.flow(/*window*/ 0.5) / 100.0
+        } else {
+            0.0
+        };
+        self.heat = lag(self.heat, flow, /*tau*/ 1.2);
+        self.shine = lag(self.shine, if busy { 1.0 } else { 0.3 }, /*tau*/ 0.5);
+        self.throb = frac(self.throb + TICK_SECS * (1.2 + 5.0 * self.unrest()));
+        let width = real(stage.caption.len());
+        let dying = self
+            .death
+            .is_some_and(|death| stage.t - death.at < death.fate.blast(width));
+        if !busy || dying {
+            return;
+        }
+        let burn = f64::from(stage.fresh()) / (self.fuel * (0.5 + self.heat));
+        self.burnt += burn;
+        self.tempered += self.heat * burn;
+        if self.burnt >= 1.0 {
+            // a star near a threshold may fall either side of it
+            let temper = self.tempered / self.burnt * (0.8 + 0.4 * self.rng.unit());
+            self.death = Some(Death {
+                at: stage.t,
+                fate: if temper < MILD {
+                    Fate::Dwarf
+                } else if temper < FIERCE {
+                    Fate::Pulsar
+                } else {
+                    Fate::Hole
+                },
+                heat: self.heat,
+            });
+            self.burnt = 0.0;
+            self.tempered = 0.0;
+            self.fuel = FUEL * (0.8 + 0.4 * self.rng.unit());
         }
     }
 
     #[expect(
-        clippy::cast_possible_wrap,
         clippy::cast_possible_truncation,
-        clippy::cast_precision_loss,
-        reason = "Star = quanta / 360 fits i64; visual noise deliberately uses clock buckets and caption coordinates are approximate scalars."
+        clippy::cast_sign_loss,
+        reason = "A shrinking star's age is nonnegative; flooring its scaled value deliberately selects a glyph, and one past the first is the dwarf."
     )]
     fn status(&self, stage: &Stage, palette: Palette, canvas: &mut Canvas) {
         let t = stage.t;
-        let life = stage.quanta % LIFE;
-        let star = (stage.quanta / LIFE) as i64;
-        let hyper = chance(31 * star + 7, /*odds*/ 0.25);
-        if life < NOVA {
-            let phase = (life / STAGE) as usize;
-            // A waiting star twinkles: now and then it shows the stage before.
-            let shown =
-                if stage.busy() || !chance(7 * (t / 0.3).floor() as i64 + 1, /*odds*/ 0.3) {
-                    phase
-                } else {
-                    phase.saturating_sub(1)
-                };
-            let tone = STELLAR[phase].blend(WHITE, /*alpha*/ 0.75);
-            let reach = 3.0 + 4.0 * phase as f64;
-            let heat = STELLAR[phase];
-            canvas.mark = vec![
-                Ink::of(STARS[shown])
-                    .fg(if stage.busy() {
-                        heat
+        let width = real(stage.caption.len());
+        let unlit = palette.grey(/*alpha*/ 0.45);
+        // a star's light on letter i: brighter and farther-reaching the more it has burned
+        let light = |burnt: f64, i: f64| {
+            let reach = 3.0 + (0.9 * width + 3.0) * burnt;
+            (0.45 + 0.55 * burnt) * (-(i + 0.5) / reach).exp()
+        };
+        let swell = 1.0 + 0.3 * self.unrest() * (TAU * self.throb).sin();
+        let lit = self.shine * swell * smooth(0.0, PROTOSTAR, self.burnt);
+        let living = |i: f64| {
+            // its surface seethes, the grain streaming outward
+            let grain = 0.8 + 0.4 * noise(0.6 * i - 2.5 * t, self.seed);
+            (lit * grain * light(self.burnt, i)).min(1.0)
+        };
+        // the remnant holds the mark until the next star outshines it
+        let remnant = self.death.filter(|_| self.burnt < PROTOSTAR);
+        let fading = 1.0 - self.burnt / PROTOSTAR;
+        canvas.mark = vec![match remnant {
+            None => Ink::of(self.star(stage))
+                .fg(hue(self.heat).blend(palette.bg, 0.4 + 0.6 * self.shine))
+                .bold(true),
+            Some(Death { at, fate, heat }) => {
+                let since = t - at;
+                match fate {
+                    Fate::Dwarf => match STARS.len().checked_sub(1 + (since / 0.15) as usize) {
+                        Some(size) => Ink::of(STARS[size]).fg(hue(heat)).bold(true),
+                        None => Ink::of('•').fg(WHITE.blend(unlit, 0.4 + 0.6 * fading)),
+                    },
+                    _ if since < FLASH => Ink::of('✺')
+                        .fg(WHITE)
+                        .bg(WHITE.blend(palette.bg, /*alpha*/ 0.3))
+                        .bold(true),
+                    Fate::Pulsar if since < fate.blast(width) => Ink::of('✺').fg(SUN).bold(true),
+                    Fate::Pulsar => Ink::of(if frac(since / SPIN) < 0.5 {
+                        '•'
                     } else {
-                        heat.blend(palette.bg, /*alpha*/ 0.5)
+                        '·'
                     })
+                    .fg(CYAN)
                     .bold(true),
-            ];
-            let resting = palette.grey(/*alpha*/ 0.6);
-            canvas.letters = stage.letters(|i, _| {
-                Ink::default().fg(if stage.busy() {
-                    tone.blend(palette.grey(/*alpha*/ 0.42), (-(i as f64) / reach).exp())
-                } else {
-                    resting
-                })
-            });
-            return;
-        }
-        let age = t - self.nova;
-        let front = if hyper { VIOLET } else { ICE }.blend(WHITE, /*alpha*/ 0.5);
-        canvas.mark = vec![if age < 0.25 {
-            Ink::of('✺')
-                .fg(WHITE)
-                .bg(WHITE.blend(palette.bg, /*alpha*/ 0.3))
-                .bold(true)
-        } else if life < REMNANT {
-            Ink::of('✺').fg(if hyper { VIOLET } else { SUN }).bold(true)
-        } else if hyper {
-            Ink::of('●')
-                .fg(palette.bg)
-                .bg(VIOLET.blend(palette.bg, /*alpha*/ 0.7))
-        } else {
-            Ink::of(if (t / 0.128).floor() as i64 % 2 == 1 {
-                '•'
-            } else {
-                '·'
-            })
-            .fg(CYAN)
-            .bold(true)
-        }];
-        let unlit = VIOLET.blend(WHITE, /*alpha*/ 0.75);
-        canvas.letters = stage.letters(|i, _| {
-            let i = i as f64;
-            let behind = age - i / FRONT;
-            if behind < 0.0 {
-                return Ink::default()
-                    .fg(unlit.blend(palette.grey(/*alpha*/ 0.42), (-i / 27.0).exp()));
+                    Fate::Hole if since < fate.blast(width) => Ink::of('✺').fg(VIOLET).bold(true),
+                    Fate::Hole => Ink::of('●')
+                        .fg(palette.bg)
+                        .bg(VIOLET.blend(palette.bg, /*alpha*/ 0.7)),
+                }
             }
-            let ink = if behind < FADE {
-                Ink::default()
-                    .fg(front.blend(palette.grey(/*alpha*/ 0.5), 1.0 - behind / FADE))
-                    .bold(behind < 0.3)
-            } else {
-                Ink::default().fg(palette.grey(/*alpha*/ 0.5))
+        }];
+        let star = hue(self.heat).blend(WHITE, /*alpha*/ 0.7);
+        canvas.letters = stage.letters(|i, _| {
+            let i = real(i);
+            let level = living(i);
+            let lit = Ink::default().fg(star.blend(unlit, level));
+            let Some(Death { at, fate, heat }) = self.death else {
+                return lit.bold(level > 0.75);
             };
-            if hyper && behind < 1.6 {
+            let since = t - at;
+            let last = hue(heat).blend(WHITE, /*alpha*/ 0.7);
+            let last = last.blend(unlit, light(1.0, i));
+            if fate == Fate::Dwarf {
+                // the old light dies away as the shell drifts off, widening and thinning
+                let gone = smooth(0.0, SHRINK, since);
+                let shell = (1.0 - since / LINGER).max(0.0)
+                    * bump(i - SHELL * since, 2.0 + 0.3 * SHELL * since);
+                let fg = star.blend(unlit, level).blend(last, gone);
+                return Ink::default()
+                    .fg(MINT.blend(fg, 0.8 * shell))
+                    .bold(level > 0.75 && gone > 0.5);
+            }
+            let behind = since - i / FRONT;
+            if behind < 0.0 {
+                return Ink::default().fg(last).bold(true);
+            }
+            let front = if fate == Fate::Hole { VIOLET } else { ICE }.blend(WHITE, 0.5);
+            let glow = (1.0 - behind / FADE).max(0.0);
+            let mut fg = front.blend(star.blend(unlit, level), glow);
+            let held = if remnant.is_some() {
+                fading * smooth(0.0, 0.6, since - fate.blast(width))
+            } else {
+                0.0
+            };
+            if fate == Fate::Pulsar {
+                // the beam sweeps past once a turn
+                let beam = (-i / 10.0).exp()
+                    * bump(i - BEAM * SPIN * frac(since / SPIN), /*width*/ 2.5);
+                fg = CYAN.blend(fg, 0.5 * held * beam);
+            } else {
+                // the hole drags the nearest letters dark
+                let drag = VIOLET.blend(palette.bg, /*alpha*/ 0.35);
+                fg = drag.blend(fg, 0.6 * held * (-i / 3.5).exp());
+            }
+            let ink = Ink::default().fg(fg).bold(behind < 0.3 || level > 0.75);
+            if fate == Fate::Hole && behind < 1.6 {
                 ink.bg(VIOLET.blend(palette.bg, 0.25 * (1.0 - behind / 1.6)))
             } else {
                 ink
@@ -129,10 +288,7 @@ impl Shader for Supernova {
     }
 
     fn bullet(&self, stage: &Stage, palette: Palette) -> Ink {
-        Ink::of('✦').fg(if frac(stage.t / 1.7) < 0.5 {
-            ICE.blend(palette.bg, /*alpha*/ 0.5)
-        } else {
-            ICE
-        })
+        let twinkle = noise(stage.t * 1.2, self.seed.wrapping_add(2));
+        Ink::of('✦').fg(hue(self.heat).blend(palette.bg, 0.5 + 0.5 * twinkle))
     }
 }
