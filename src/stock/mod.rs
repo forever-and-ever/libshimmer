@@ -26,6 +26,7 @@ mod morse;
 mod moth;
 mod mycelium;
 mod neon;
+mod neuron;
 mod palimpsest;
 mod pendula;
 mod phyllotaxis;
@@ -94,6 +95,7 @@ pub static ROSTER: &[Recipe] = &[
     lighthouse::RECIPE,
     popcorn::RECIPE,
     duck::RECIPE,
+    neuron::RECIPE,
 ];
 
 /// The stock recipe named `name`.
