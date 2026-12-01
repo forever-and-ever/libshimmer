@@ -6,7 +6,6 @@ mod cambrian;
 mod cataclysm;
 mod caterpillar;
 mod caustic;
-mod chladni;
 mod critter;
 mod dandelion;
 mod descent;
@@ -20,16 +19,11 @@ mod koi;
 mod komorebi;
 mod lava_lamp;
 mod lfsr;
-mod lighthouse;
 mod logit;
-mod mandelbrot;
-mod morse;
 mod moth;
 mod mycelium;
 mod neon;
 mod neuron;
-mod palimpsest;
-mod pendula;
 mod phyllotaxis;
 mod popcorn;
 mod prism;
@@ -41,9 +35,7 @@ mod supernova;
 mod tectonic;
 mod tetromino;
 mod turing;
-mod waterwheel;
 mod yo_yo;
-mod zeta;
 
 use crate::recipe::Recipe;
 
@@ -81,19 +73,11 @@ pub static ROSTER: &[Recipe] = &[
     hi_fi::RECIPE,
     attention::RECIPE,
     logit::RECIPE,
-    morse::RECIPE,
     backtrack::RECIPE,
-    waterwheel::RECIPE,
-    pendula::RECIPE,
-    zeta::RECIPE,
-    mandelbrot::RECIPE,
     caustic::RECIPE,
-    chladni::RECIPE,
     gridlock::RECIPE,
     descent::RECIPE,
-    palimpsest::RECIPE,
     mycelium::RECIPE,
-    lighthouse::RECIPE,
     popcorn::RECIPE,
     neuron::RECIPE,
     koi::RECIPE,
