@@ -1,13 +1,15 @@
-//! Descent: a heavy ball rolls downhill on a loss that will not hold still. The caption is the
-//! landscape, cool in its valleys and warm on its ridges, and the ball is the bright letter. The
-//! work is the learning rate: a trickle lets the ball sink into the nearest basin, brisk work
-//! swings it through and over the rim into the next, and all the while the ground shifts, so
-//! there is always somewhere lower to be. The mark is the loss curve.
+//! Descent: a marble rolls downhill on a loss that will not hold still. The caption is the
+//! landscape, cool in its valleys and warm on its ridges, and the marble is the bright letter. It
+//! rolls without slipping, so it is slow to start and slow to stop: it swings through a valley
+//! and up the far side before it settles. The work is the learning rate, which is how hard the
+//! slope pulls: a trickle lets the marble sink into the nearest basin, brisk work carries it over
+//! the rim into the next, and all the while the ground shifts, so there is always somewhere lower
+//! to be. The mark is the loss curve.
 
 use super::FABLE;
 use crate::Spell;
 use crate::kit::{
-    BARS, CORAL, MINT, Rng, STEEL, TANGERINE, WHITE, bump, lag, noise, ramp, real, smooth,
+    BARS, CORAL, MINT, STEEL, TANGERINE, WHITE, bump, lag, noise, ramp, real, smooth,
 };
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
@@ -15,24 +17,26 @@ use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 
 pub(super) const RECIPE: Recipe = Recipe {
     name: "Descent",
-    blurb: "a ball rolls down a shifting loss",
+    blurb: "a marble rolls down a shifting loss",
     credit: FABLE,
     needs: Glyphs::BASE,
     listens: false,
     summon: |seed| Box::new(Descent::new(seed)),
 };
 
-/// The step a unit of slope earns at a brisk rate, and the share of its velocity the ball keeps.
-const STEP: f64 = 4.5;
-const MOMENTUM: f64 = 0.9;
+/// Letters a second squared that a unit of slope pulls a sliding ball at a brisk rate. A marble
+/// that rolls without slipping spends two sevenths of the pull on its spin.
+const PULL: f64 = 90.0;
+const ROLLING: f64 = 5.0 / 7.0;
+/// Seconds in which rolling friction takes the marble's speed to 1/e.
+const COAST: f64 = 3.0;
 /// Seconds a bar of the loss curve covers, and its bars.
 const EPOCH: f64 = 0.6;
 const CURVE: usize = 5;
 
 struct Descent {
     seed: i64,
-    rng: Rng,
-    /// The ball's letter and its velocity in letters a tick.
+    /// The marble's letter and its velocity in letters a second.
     at: f64,
     velocity: f64,
     rate: f64,
@@ -49,7 +53,6 @@ impl Descent {
     fn new(seed: u64) -> Self {
         Self {
             seed: seed.cast_signed(),
-            rng: Rng::new(seed),
             at: 0.0,
             velocity: 0.0,
             rate: 0.0,
@@ -60,13 +63,20 @@ impl Descent {
         }
     }
 
-    /// The loss at letter `x`, from 0 to 1.
+    /// The loss at letter `x`, from 0 to 1: long swells and shorter ones, each a pair that
+    /// drifts both ways at once, so that the ground changes shape and goes nowhere.
     fn loss(&self, x: f64) -> f64 {
         let (s, t) = (self.seed, self.shift);
-        let raw = 0.55 * noise(0.16 * x + 0.2 * t, s)
-            + 0.3 * noise(0.37 * x - 0.3 * t, s.wrapping_add(1))
-            + 0.15 * noise(0.9 * x + 0.5 * t, s.wrapping_add(2));
-        smooth(0.25, 0.75, raw)
+        let swell = |weight: f64, wave: f64, drift: f64, salt: i64| {
+            weight
+                * (noise(wave * x + drift * t, s.wrapping_add(salt))
+                    + noise(wave * x - drift * t, s.wrapping_add(salt + 1)))
+        };
+        smooth(
+            0.2,
+            0.8,
+            swell(0.3, 0.1, 0.06, 0) + swell(0.2, 0.21, 0.09, 2),
+        )
     }
 }
 
@@ -80,17 +90,15 @@ impl Shader for Descent {
         self.wake.resize(n, 0.0);
         let work = stage.flow(/*window*/ 0.8) / 100.0;
         let rate = match stage.spell {
-            Spell::Busy => 0.25 + 0.75 * work.min(1.0) + 0.5 * work.max(1.0).ln(),
+            Spell::Busy => 0.25 + 0.75 * work.min(1.0) + 0.3 * work.max(1.0).ln(),
             Spell::Wait => 0.15,
             Spell::Idle => 0.05,
         };
         self.rate = lag(self.rate, rate, 0.6);
-        self.shift += TICK_SECS * (0.3 + 1.4 * self.rate);
-        let slope = (self.loss(self.at + 0.25) - self.loss(self.at - 0.25)) / 0.5;
-        // each step sees the slope through a noisy batch
-        let batch = self.rng.unit() + self.rng.unit() + self.rng.unit() - 1.5;
-        self.velocity = MOMENTUM * self.velocity - STEP * self.rate * (slope + 0.035 * batch);
-        self.at += self.velocity;
+        self.shift += TICK_SECS * (0.3 + self.rate);
+        let slope = self.loss(self.at + 0.5) - self.loss(self.at - 0.5);
+        self.velocity -= TICK_SECS * (ROLLING * PULL * self.rate * slope + self.velocity / COAST);
+        self.at += TICK_SECS * self.velocity;
         let end = real(n.saturating_sub(1));
         if self.at < 0.0 || self.at > end {
             self.at = self.at.clamp(0.0, end);

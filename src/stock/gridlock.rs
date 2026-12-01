@@ -1,15 +1,16 @@
 //! Gridlock: a ring road under the whole status line, by the rules of Nagel and Schreckenberg.
 //! Every car speeds up when it can, brakes for the car ahead, and now and then dawdles for no
 //! reason. That is enough: light traffic flows, and past a critical density jams condense out of
-//! nothing and crawl backwards against the cars that feed them. The work is the traffic. Brake
-//! lights are red, headlights pale.
+//! nothing and crawl backwards against the cars that feed them. The work is the traffic. The road
+//! is seen as a long exposure sees it: moving cars draw faint pale trails, and where they stand
+//! their brake lights pile up red.
 
 use super::FABLE;
 use crate::Spell;
-use crate::kit::{CORAL, ICE, MINT, Rng, SUN, TANGERINE, cell, ease, frac, ramp, real};
+use crate::kit::{CORAL, MINT, Rng, SUN, cell, frac, lag, ramp, real};
 use crate::paint::{BACKDROP, Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
-use crate::stage::{Canvas, Shader, Stage};
+use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 
 pub(super) const RECIPE: Recipe = Recipe {
     name: "Gridlock",
@@ -24,9 +25,11 @@ pub(super) const RECIPE: Recipe = Recipe {
 const FASTEST: usize = 3;
 const DAWDLE: f64 = 0.28;
 /// Ticks to a step.
-const BEAT: f64 = 4.0;
-/// A car's lights by its speed.
-const LIGHTS: [Rgb; FASTEST + 1] = [CORAL, TANGERINE, SUN, ICE];
+const BEAT: f64 = 12.0;
+/// Seconds a light lingers on the exposure.
+const EXPOSURE: f64 = 0.5;
+const HEADLIGHT: Rgb = Rgb(255.0, 232.0, 190.0);
+const BRAKE: Rgb = Rgb(240.0, 56.0, 48.0);
 
 #[derive(Clone, Copy)]
 struct Car {
@@ -41,6 +44,10 @@ struct Gridlock {
     cars: Vec<Car>,
     /// How far through the step the road is, from 0 to 1.
     phase: f64,
+    /// The exposure: the light gathered on each cell, and how much of it is brake light.
+    film: [(f64, f64); BACKDROP],
+    /// The share of their top speed the cars make, smoothed.
+    flow: f64,
 }
 
 impl Gridlock {
@@ -49,6 +56,8 @@ impl Gridlock {
             rng: Rng::new(seed),
             cars: Vec::new(),
             phase: 0.0,
+            film: [(0.0, 0.0); BACKDROP],
+            flow: 1.0,
         }
     }
 
@@ -90,46 +99,48 @@ impl Gridlock {
 impl Shader for Gridlock {
     fn tick(&mut self, stage: &Stage) {
         self.phase += 1.0 / BEAT;
-        if self.phase < 1.0 {
-            return;
+        if self.phase >= 1.0 {
+            self.phase -= 1.0;
+            let work = stage.flow(/*window*/ 0.8) / 100.0;
+            self.step(match stage.spell {
+                Spell::Busy => cell(8.0 + 12.0 * work.min(1.0) + 8.0 * work.max(1.0).ln()).min(36),
+                Spell::Wait => 6,
+                Spell::Idle => 4,
+            });
         }
-        self.phase -= 1.0;
-        let work = stage.flow(/*window*/ 0.8) / 100.0;
-        self.step(match stage.spell {
-            Spell::Busy => cell(8.0 + 14.0 * work.min(1.0) + 14.0 * work.max(1.0).ln()).min(48),
-            Spell::Wait => 6,
-            Spell::Idle => 4,
-        });
+        let fade = (-TICK_SECS / EXPOSURE).exp();
+        for (light, brake) in &mut self.film {
+            *light *= fade;
+            *brake *= fade;
+        }
+        let mut made = 0.0;
+        for car in &self.cars {
+            let pace = real(car.speed) / real(FASTEST);
+            made += pace;
+            let at = real(car.was) + real(car.speed) * self.phase;
+            for (column, share) in [(cell(at), 1.0 - frac(at)), (cell(at) + 1, frac(at))] {
+                let (light, brake) = &mut self.film[column % BACKDROP];
+                *light += (1.0 - fade) * share;
+                *brake += (1.0 - fade) * share * (1.0 - pace).powi(2);
+            }
+        }
+        self.flow = lag(self.flow, made / real(self.cars.len().max(1)), 0.8);
     }
 
     fn status(&self, stage: &Stage, palette: Palette, canvas: &mut Canvas) {
-        // the brightest car on each cell: how much of it is there, and its speed
-        let mut road = [(0.0, 0); BACKDROP];
-        for car in &self.cars {
-            let at = real(car.was) + real(car.speed) * ease(self.phase);
-            for (column, share) in [(cell(at), 1.0 - frac(at)), (cell(at) + 1, frac(at))] {
-                let lit = &mut road[column % BACKDROP];
-                if share > lit.0 {
-                    *lit = (share, car.speed);
-                }
-            }
-        }
-        canvas.backdrop = road
+        let (headlight, brake_light) = (palette.legible(HEADLIGHT), palette.legible(BRAKE));
+        canvas.backdrop = self
+            .film
             .iter()
-            .map(|&(share, speed)| LIGHTS[speed].blend(palette.bg, 0.5 * share))
+            .map(|&(light, brake)| {
+                let tint = brake_light.blend(headlight, brake / light.max(f64::MIN_POSITIVE));
+                tint.blend(palette.bg, 0.45 * (1.0 - (-2.5 * light).exp()))
+            })
             .collect();
-        canvas.letters = stage.letters(|i, _| {
-            let (share, _) = road[(i + 2).min(BACKDROP - 1)];
-            Ink::default()
-                .fg(palette.fg.blend(palette.grey(0.5), share))
-                .bold(share > 0.6)
-        });
         canvas.mark = vec![self.bullet(stage, palette)];
     }
 
     fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
-        let flow = self.cars.iter().map(|car| real(car.speed)).sum::<f64>()
-            / real(FASTEST * self.cars.len().max(1));
-        Ink::of('◆').fg(palette.legible(ramp(&[CORAL, SUN, MINT], flow)))
+        Ink::of('◆').fg(palette.legible(ramp(&[CORAL, SUN, MINT], self.flow)))
     }
 }
