@@ -10,7 +10,7 @@ usage: media/roster.py                       render roster.webp and record its f
        media/roster.py check                 fail unless roster.webp shows this checkout's frames
        media/roster.py stills OUT.png N...   a sheet of frames N..., for review
 
-Rendering needs ffmpeg with libwebp and the JetBrainsMono NL Nerd Font; checking needs only cargo.
+Rendering needs ffmpeg with libwebp and the JetBrains Mono NL font; checking needs only cargo.
 """
 import functools, hashlib, json, math, subprocess, sys
 from pathlib import Path
@@ -20,7 +20,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFo
 
 HERE = Path(__file__).resolve().parent
 WEBP, FINGERPRINT = HERE / 'roster.webp', HERE / 'roster.sha256'
-FAMILY = 'JetBrainsMono NL Nerd Font'
+FAMILY = 'JetBrains Mono NL'
 SIZE = 32                     # font px; the reel is drawn at twice its display size
 COLUMNS, ITEM_CELLS = 3, 22   # columns of the wall, cells each item keeps
 FADE_CELLS = 6                # cells over which a clipped backdrop fades out
