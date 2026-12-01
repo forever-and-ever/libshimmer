@@ -27,7 +27,7 @@ const DAWDLE: f64 = 0.28;
 /// Ticks to a step.
 const BEAT: f64 = 12.0;
 /// Seconds a light lingers on the exposure.
-const EXPOSURE: f64 = 0.5;
+const EXPOSURE: f64 = 0.4;
 const HEADLIGHT: Rgb = Rgb(255.0, 232.0, 190.0);
 const BRAKE: Rgb = Rgb(240.0, 56.0, 48.0);
 
@@ -134,7 +134,7 @@ impl Shader for Gridlock {
             .iter()
             .map(|&(light, brake)| {
                 let tint = brake_light.blend(headlight, brake / light.max(f64::MIN_POSITIVE));
-                tint.blend(palette.bg, 0.45 * (1.0 - (-2.5 * light).exp()))
+                tint.blend(palette.bg, 0.62 * (1.0 - (-4.0 * light).exp()))
             })
             .collect();
         canvas.mark = vec![self.bullet(stage, palette)];
