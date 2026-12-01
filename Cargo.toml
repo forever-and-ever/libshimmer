@@ -10,7 +10,7 @@ repository = "https://github.com/forever-and-ever/libshimmer"
 
 [package]
 name = "libshimmer"
-version = "1.2.0"
+version = "1.2.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
