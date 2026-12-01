@@ -9,13 +9,13 @@ mod chladni;
 mod critter;
 mod dandelion;
 mod descent;
-mod duck;
 mod fireflies;
 mod forge;
 mod fortress;
 mod frost;
 mod gridlock;
 mod hi_fi;
+mod koi;
 mod komorebi;
 mod lava_lamp;
 mod lfsr;
@@ -94,8 +94,8 @@ pub static ROSTER: &[Recipe] = &[
     mycelium::RECIPE,
     lighthouse::RECIPE,
     popcorn::RECIPE,
-    duck::RECIPE,
     neuron::RECIPE,
+    koi::RECIPE,
 ];
 
 /// The stock recipe named `name`.
