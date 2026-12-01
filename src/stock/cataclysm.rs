@@ -706,7 +706,8 @@ impl Cataclysm {
         let Some(me) = self.survivor.as_mut() else {
             return;
         };
-        me.hp -= harm;
+        // their leathers take a third of it
+        me.hp -= harm * 2.0 / 3.0;
         me.hurt = HURT;
         let dead = me.hp <= 0.0;
         self.spatter(HOME, (harm / 40.0).min(1.0));
@@ -990,7 +991,7 @@ impl Cataclysm {
         };
         let (x, hp) = (self.monsters[target].x, self.monsters[target].hp);
         let (far, right) = (gap(x), x > HOME);
-        if far > 3 && me.hp < 45.0 {
+        if far > 3 && me.hp < 55.0 {
             (me.doing, me.busy) = (Doing::Bandage, 3);
             return;
         }
