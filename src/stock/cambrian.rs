@@ -5,7 +5,7 @@
 //! whenever the row dies out.
 
 use super::USER;
-use crate::kit::{CYAN, PINK, Rng, SUN};
+use crate::kit::{BARS, CYAN, PINK, Rng, SUN};
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
@@ -28,7 +28,6 @@ const WINDOW: f64 = 0.5;
 const STRIKE: f64 = 0.3;
 const GENESIS: f64 = 0.6;
 /// The census in the tail: one bar per species, as tall as its share of the living.
-const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 /// The alpha of the grey the dead are drawn in.
 const DEAD: f64 = 0.42;
 

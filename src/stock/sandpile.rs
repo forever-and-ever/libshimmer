@@ -6,7 +6,7 @@
 //! under way growing at its right.
 
 use super::DEEPSEEK;
-use crate::kit::{CORAL, GOLD, Rng, STEEL, TANGERINE, WHITE, ramp, real};
+use crate::kit::{BARS, CORAL, GOLD, Rng, STEEL, TANGERINE, WHITE, ramp, real};
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
@@ -20,7 +20,6 @@ pub(super) const RECIPE: Recipe = Recipe {
     summon: |seed| Box::new(Sandpile::new(seed)),
 };
 
-const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const SAND: Rgb = Rgb(222.0, 184.0, 116.0);
 /// Quanta that drop a grain, and the most grains a tick drops.
 const GRAIN: u32 = 40;

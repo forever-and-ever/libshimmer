@@ -1,20 +1,35 @@
 //! The stock recipes.
 
+mod attention;
+mod backtrack;
 mod cambrian;
 mod caterpillar;
+mod caustic;
+mod chladni;
 mod critter;
 mod dandelion;
+mod descent;
+mod duck;
 mod fireflies;
 mod forge;
 mod fortress;
 mod frost;
+mod gridlock;
 mod hi_fi;
 mod komorebi;
 mod lava_lamp;
 mod lfsr;
+mod lighthouse;
+mod logit;
+mod mandelbrot;
+mod morse;
 mod moth;
+mod mycelium;
 mod neon;
+mod palimpsest;
+mod pendula;
 mod phyllotaxis;
+mod popcorn;
 mod prism;
 mod quipu;
 mod relay;
@@ -24,13 +39,16 @@ mod supernova;
 mod tectonic;
 mod tetromino;
 mod turing;
+mod waterwheel;
 mod yo_yo;
+mod zeta;
 
 use crate::recipe::Recipe;
 
 const OPUS: &str = "Claude Opus 5.5";
 const DEEPSEEK: &str = "DeepSeek V4.1 Flash 1017";
 const USER: &str = "The User";
+const FABLE: &str = "Claude Fable 5.2";
 
 /// The stock recipes, in the order a picker shows them.
 pub static ROSTER: &[Recipe] = &[
@@ -59,6 +77,23 @@ pub static ROSTER: &[Recipe] = &[
     yo_yo::RECIPE,
     fortress::RECIPE,
     hi_fi::RECIPE,
+    attention::RECIPE,
+    logit::RECIPE,
+    morse::RECIPE,
+    backtrack::RECIPE,
+    waterwheel::RECIPE,
+    pendula::RECIPE,
+    zeta::RECIPE,
+    mandelbrot::RECIPE,
+    caustic::RECIPE,
+    chladni::RECIPE,
+    gridlock::RECIPE,
+    descent::RECIPE,
+    palimpsest::RECIPE,
+    mycelium::RECIPE,
+    lighthouse::RECIPE,
+    popcorn::RECIPE,
+    duck::RECIPE,
 ];
 
 /// The stock recipe named `name`.

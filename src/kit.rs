@@ -122,6 +122,28 @@ pub(crate) fn real(n: usize) -> f64 {
     n as f64
 }
 
+/// The cell a coordinate falls in: its whole part, and the first cell for a negative one or NaN.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Flooring a coordinate onto the cell grid is the point; the cast saturates, so a negative coordinate or NaN lands in the first cell."
+)]
+pub(crate) fn cell(x: f64) -> usize {
+    x as usize
+}
+
+/// `n` as a salt for [`hash`] and [`noise`].
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "A salt only has to differ between counts, which wrapping preserves."
+)]
+pub(crate) fn salt(n: usize) -> i64 {
+    n as i64
+}
+
+/// Eighth blocks, from one eighth of a cell to all of it.
+pub(crate) const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+
 /// The color at `x` in [0, 1] along evenly spaced `stops`.
 #[expect(
     clippy::cast_precision_loss,

@@ -1,0 +1,135 @@
+//! Gridlock: a ring road under the whole status line, by the rules of Nagel and Schreckenberg.
+//! Every car speeds up when it can, brakes for the car ahead, and now and then dawdles for no
+//! reason. That is enough: light traffic flows, and past a critical density jams condense out of
+//! nothing and crawl backwards against the cars that feed them. The work is the traffic. Brake
+//! lights are red, headlights pale.
+
+use super::FABLE;
+use crate::Spell;
+use crate::kit::{CORAL, ICE, MINT, Rng, SUN, TANGERINE, cell, ease, frac, ramp, real};
+use crate::paint::{BACKDROP, Ink, Palette, Rgb};
+use crate::recipe::{Glyphs, Recipe};
+use crate::stage::{Canvas, Shader, Stage};
+
+pub(super) const RECIPE: Recipe = Recipe {
+    name: "Gridlock",
+    blurb: "phantom jams crawl back up the road",
+    credit: FABLE,
+    needs: Glyphs::BASE,
+    listens: false,
+    summon: |seed| Box::new(Gridlock::new(seed)),
+};
+
+/// The fastest a car goes, in cells a step, and the odds it dawdles.
+const FASTEST: usize = 3;
+const DAWDLE: f64 = 0.28;
+/// Ticks to a step.
+const BEAT: f64 = 4.0;
+/// A car's lights by its speed.
+const LIGHTS: [Rgb; FASTEST + 1] = [CORAL, TANGERINE, SUN, ICE];
+
+#[derive(Clone, Copy)]
+struct Car {
+    /// The cell it left at the last step, and the cells it moves in this one.
+    was: usize,
+    speed: usize,
+}
+
+struct Gridlock {
+    rng: Rng,
+    /// The cars in the order they drive.
+    cars: Vec<Car>,
+    /// How far through the step the road is, from 0 to 1.
+    phase: f64,
+}
+
+impl Gridlock {
+    fn new(seed: u64) -> Self {
+        Self {
+            rng: Rng::new(seed),
+            cars: Vec::new(),
+            phase: 0.0,
+        }
+    }
+
+    /// One step: the cars arrive, one joins or leaves to meet `demand`, and each picks its speed.
+    fn step(&mut self, demand: usize) {
+        for car in &mut self.cars {
+            car.was = (car.was + car.speed) % BACKDROP;
+        }
+        self.cars.sort_unstable_by_key(|car| car.was);
+        let count = self.cars.len();
+        let gap = |cars: &[Car], k: usize| match cars.len() {
+            1 => BACKDROP - 1,
+            n => (cars[(k + 1) % n].was + BACKDROP - cars[k].was - 1) % BACKDROP,
+        };
+        if count > demand {
+            self.cars.remove(self.rng.below(count));
+        } else if count < demand {
+            let widest = (0..count).max_by_key(|&k| gap(&self.cars, k));
+            let was = match widest {
+                Some(k) if gap(&self.cars, k) >= 4 => {
+                    Some((self.cars[k].was + 1 + gap(&self.cars, k) / 2) % BACKDROP)
+                }
+                Some(_) => None,
+                None => Some(self.rng.below(BACKDROP)),
+            };
+            if let Some(was) = was {
+                let at = self.cars.partition_point(|car| car.was < was);
+                self.cars.insert(at, Car { was, speed: 0 });
+            }
+        }
+        for k in 0..self.cars.len() {
+            let room = gap(&self.cars, k);
+            let speed = (self.cars[k].speed + 1).min(FASTEST).min(room);
+            self.cars[k].speed = speed - usize::from(speed > 0 && self.rng.chance(DAWDLE));
+        }
+    }
+}
+
+impl Shader for Gridlock {
+    fn tick(&mut self, stage: &Stage) {
+        self.phase += 1.0 / BEAT;
+        if self.phase < 1.0 {
+            return;
+        }
+        self.phase -= 1.0;
+        let work = stage.flow(/*window*/ 0.8) / 100.0;
+        self.step(match stage.spell {
+            Spell::Busy => cell(8.0 + 14.0 * work.min(1.0) + 14.0 * work.max(1.0).ln()).min(48),
+            Spell::Wait => 6,
+            Spell::Idle => 4,
+        });
+    }
+
+    fn status(&self, stage: &Stage, palette: Palette, canvas: &mut Canvas) {
+        // the brightest car on each cell: how much of it is there, and its speed
+        let mut road = [(0.0, 0); BACKDROP];
+        for car in &self.cars {
+            let at = real(car.was) + real(car.speed) * ease(self.phase);
+            for (column, share) in [(cell(at), 1.0 - frac(at)), (cell(at) + 1, frac(at))] {
+                let lit = &mut road[column % BACKDROP];
+                if share > lit.0 {
+                    *lit = (share, car.speed);
+                }
+            }
+        }
+        canvas.backdrop = road
+            .iter()
+            .map(|&(share, speed)| LIGHTS[speed].blend(palette.bg, 0.5 * share))
+            .collect();
+        canvas.letters = stage.letters(|i, _| {
+            let (share, _) = road[(i + 2).min(BACKDROP - 1)];
+            Ink::default()
+                .fg(palette.fg.blend(palette.grey(0.5), share))
+                .bold(share > 0.6)
+        });
+        canvas.mark = vec![self.bullet(stage, palette)];
+    }
+
+    fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
+        let flow = self.cars.iter().map(|car| real(car.speed)).sum::<f64>()
+            / real(FASTEST * self.cars.len().max(1));
+        Ink::of('◆').fg(palette.legible(ramp(&[CORAL, SUN, MINT], flow)))
+    }
+}
