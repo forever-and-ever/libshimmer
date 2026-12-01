@@ -19,7 +19,7 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["tui", "terminal", "animation", "ratatui", "status"]
 categories = ["command-line-interface"]
-include = ["/src", "/README.md", "/LICENSE"]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [lints]
 workspace = true
