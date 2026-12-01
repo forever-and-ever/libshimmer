@@ -12,7 +12,9 @@ use crate::stage::Shader;
 pub struct Glyphs(u8);
 
 impl Glyphs {
-    /// The base set alone.
+    /// The base set alone: ASCII and the symbols of Unicode's long-standing blocks, among them box
+    /// drawing, block elements, geometric shapes, dingbats and braille. Few terminal fonts hold
+    /// them all; a desktop terminal draws the rest from a font its system falls back to.
     pub const BASE: Self = Self(0);
     /// Unicode 16's octants, with the other symbols for legacy computing: U+1FB00 to U+1FBFF and
     /// U+1CC00 to U+1CEBF.
@@ -43,14 +45,35 @@ impl Glyphs {
 /// Each repertoire's name.
 const REPERTOIRES: [(Glyphs, &str); 1] = [(Glyphs::OCTANTS, "octants")];
 
-/// The repertoire beyond the base set that `glyph` belongs to.
+/// The base set beyond ASCII, as runs of Unicode blocks: Latin-1 Supplement to Spacing Modifier
+/// Letters, Greek, Cyrillic, General Punctuation, Arrows to Miscellaneous Technical, Box Drawing
+/// to Dingbats, and Braille Patterns.
 #[cfg(test)]
-pub(crate) fn repertoire(glyph: char) -> Glyphs {
+const BASE: [(char, char); 7] = [
+    ('\u{a0}', '\u{2ff}'),
+    ('\u{370}', '\u{3ff}'),
+    ('\u{400}', '\u{4ff}'),
+    ('\u{2000}', '\u{206f}'),
+    ('\u{2190}', '\u{23ff}'),
+    ('\u{2500}', '\u{27bf}'),
+    ('\u{2800}', '\u{28ff}'),
+];
+
+/// The repertoires a terminal must draw to draw `glyph`, or `None` for a glyph of no repertoire
+/// and outside the base set, which no recipe may paint.
+#[cfg(test)]
+pub(crate) fn repertoire(glyph: char) -> Option<Glyphs> {
     if ('\u{1cc00}'..='\u{1cebf}').contains(&glyph) || ('\u{1fb00}'..='\u{1fbff}').contains(&glyph)
     {
-        Glyphs::OCTANTS
+        Some(Glyphs::OCTANTS)
+    } else if (' '..='~').contains(&glyph)
+        || BASE
+            .iter()
+            .any(|&(first, last)| (first..=last).contains(&glyph))
+    {
+        Some(Glyphs::BASE)
     } else {
-        Glyphs::BASE
+        None
     }
 }
 

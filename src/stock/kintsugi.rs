@@ -196,9 +196,9 @@ impl Shader for Kintsugi {
             Some(Join::Gilded) => ('◇', gold, false),
         };
         canvas.mark = vec![
-            Ink::of('⟮').fg(celadon),
+            Ink::of('(').fg(celadon),
             Ink::of(seam_glyph).fg(seam_fg).bold(seam_bold),
-            Ink::of('⟯').fg(celadon),
+            Ink::of(')').fg(celadon),
         ];
 
         let glaze = celadon.blend(stoneware, 0.52);

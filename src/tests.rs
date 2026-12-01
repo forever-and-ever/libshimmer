@@ -77,9 +77,10 @@ fn inspect(shimmer: &Shimmer, caption: &str) {
         .cells()
         .flat_map(|(symbol, _)| symbol.chars())
         .chain(bullet)
+        .filter(|&glyph| !caption.contains(glyph))
     {
         assert!(
-            recipe.needs().contains(repertoire(glyph)),
+            repertoire(glyph).is_some_and(|needed| recipe.needs().contains(needed)),
             "{name} paints {glyph}"
         );
     }
