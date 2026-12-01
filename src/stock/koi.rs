@@ -9,7 +9,7 @@ use std::array::from_fn;
 use std::f64::consts::{PI, TAU};
 use std::iter::repeat_n;
 
-use super::FABLE;
+use super::USER;
 use crate::Spell;
 use crate::kit::{PINK, Rng, bump, cell, hash, lag, noise, real, salt, smooth};
 use crate::paint::{Ink, Palette, Rgb};
@@ -19,7 +19,7 @@ use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 pub(super) const RECIPE: Recipe = Recipe {
     name: "Koi",
     blurb: "an old koi glides under the words",
-    credit: FABLE,
+    credit: USER,
     needs: Glyphs::BASE,
     listens: false,
     summon: |seed| Box::new(Koi::new(seed)),

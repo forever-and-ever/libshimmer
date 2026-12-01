@@ -17,7 +17,7 @@
 
 use std::f64::consts::PI;
 
-use super::FABLE;
+use super::USER;
 use crate::Spell;
 use crate::kit::{AZURE, LIME, Rng, SUN, TANGERINE, VIOLET, WHITE, lag, ramp, real, smooth};
 use crate::paint::{Ink, Palette, Rgb};
@@ -27,7 +27,7 @@ use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 pub(super) const RECIPE: Recipe = Recipe {
     name: "Neuron",
     blurb: "a neuron fires at the rate of work",
-    credit: FABLE,
+    credit: USER,
     needs: Glyphs::BASE,
     listens: false,
     summon: |seed| Box::new(Neuron::new(seed)),
