@@ -1,0 +1,122 @@
+slug = "ants"
+title = "ants: a prototype"
+description = "A leafcutter colony on a scent trail, as a prototype shimmer in two renderings: under the words, where the caption stays whole, and over them."
+where = "branch ants · the real crate, compiled to wasm"
+
+[[group]]
+name = "Under the words"
+note = "The nest is the mark and the plant is at the far end. Beneath a letter an ant is a cell of her own color and a leaf a green one; in the gaps and on open ground they show themselves. The violet is scent."
+
+[[group.proof]]
+recipe = "Ants"
+name = "A scout finds the plant"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:60"
+start = 3.0
+span = 30.0
+what = "Scouts cast about with no trail to follow. One reaches the plant, cuts a piece and carries it home, laying scent; the scent calls her sisters out, and each leaf that comes home strengthens it."
+when = "Any cold start: the first seconds of work with no trail on the ground."
+
+[[group.proof]]
+recipe = "Ants"
+name = "Brisk work, settled"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:150"
+start = 100.0
+span = 14.0
+what = "The colony has found its level: about as many ants as the plant's growth can keep in leaf. An ant who finds it bare comes home with nothing, lays no scent, and gives the nest pause."
+when = "Steady work. The work grows the leaves; the traffic follows from what comes home."
+
+[[group.proof]]
+recipe = "Ants"
+name = "A trickle"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b0.3:150"
+start = 100.0
+span = 14.0
+what = "A leaf every few seconds keeps a faint trail and an ant or two on it."
+when = "Work at a third of brisk."
+
+[[group.proof]]
+recipe = "Ants"
+name = "A torrent"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:30 b4:120"
+start = 88.0
+span = 14.0
+what = "The plant grows faster than it can be stripped, the trail glows, and the column runs both ways."
+when = "Work at intensity 4."
+
+[[group.proof]]
+recipe = "Ants"
+name = "Standing down"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:60 w:40"
+start = 57.0
+span = 28.0
+what = "The work stops. The last leaves are cut, the plant stands bare, the ants come home with nothing, and the trail fades behind them."
+when = "The host stops working and waits."
+
+[[group.proof]]
+recipe = "Ants"
+name = "Rain"
+kind = "egg"
+seed = 1
+script = "c=Carrying_it_all_home b:250"
+start = 210.0
+span = 32.0
+what = "The trail washes out. The ants drop their leaves where they stand and run for the nest; when it stops, a scout has to find the plant again, and the dropped leaves are picked up on the way."
+when = "In this prototype, every 100 to 300 seconds of work."
+
+[[group.proof]]
+recipe = "Ants"
+name = "The bird"
+kind = "egg"
+seed = 1
+script = "c=Carrying_it_all_home b:30 b4:120"
+start = 110.0
+span = 14.0
+what = "A bird comes in over the open ground and takes the first ant it reaches; the colony keeps to the nest for a few seconds. Under the words they are safe."
+when = "In this prototype, 35 to 105 seconds with six or more ants out."
+
+[[group.proof]]
+recipe = "Ants"
+name = "Rest"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:60 i:40"
+start = 58.0
+span = 20.0
+what = "The bout ends and everyone goes home."
+when = "The host goes idle."
+
+[[group]]
+name = "Over the words"
+note = "The same colony, same seed, with the ants drawn over the letters as Fortress draws its miner. Legible as ants everywhere, at the caption's cost."
+
+[[group.proof]]
+recipe = "Ants over"
+name = "A scout finds the plant"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:60"
+start = 3.0
+span = 30.0
+what = "The same half minute as above."
+when = "Any cold start."
+
+[[group.proof]]
+recipe = "Ants over"
+name = "A torrent"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:30 b4:120"
+start = 88.0
+span = 14.0
+what = "The same torrent as above: this is where drawing over the words costs the most."
+when = "Work at intensity 4."

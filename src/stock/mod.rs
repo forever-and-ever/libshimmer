@@ -1,5 +1,6 @@
 //! The stock recipes.
 
+mod ants;
 mod attention;
 mod backtrack;
 mod belousov;
@@ -91,6 +92,8 @@ pub static ROSTER: &[Recipe] = &[
     neuron::RECIPE,
     koi::RECIPE,
     cataclysm::RECIPE,
+    ants::RECIPE,
+    ants::OVER,
 ];
 
 /// The stock recipe named `name`.
