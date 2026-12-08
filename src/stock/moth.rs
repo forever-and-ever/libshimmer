@@ -4,12 +4,16 @@
 //! a burst of output now and then into the bulb. A wait sinks the lamp to half, and the moth rests
 //! beside it, now and then taking a turn about it; between bouts the lamp is a breathing
 //! night-light, beside which the moth rests, now and then fluttering in place.
+//!
+//! A bulb is rated for so many switch-ons, and it is at a switch-on that it goes: a white surge
+//! as a bout begins, and then the dark. The moth, with nothing to circle, wanders the unlit
+//! caption until the bulb is changed.
 
 use std::f64::consts::TAU;
 
 use super::OPUS;
 use crate::Spell;
-use crate::kit::{Lottery, Rng, WHITE, bump, frac, glow, lag, noise, real, smooth};
+use crate::kit::{Lottery, Rng, WHITE, bump, cell, frac, glow, lag, noise, real, smooth};
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::rest::LULL;
@@ -42,9 +46,29 @@ const FLUTTER: Lottery = Lottery {
     seed: 9,
 };
 
+/// The switch-ons a bulb is rated for, give or take half, and the switch-ons an hour of burning
+/// costs it.
+const RATED: f64 = 40.0;
+const BURN: f64 = 6.0;
+/// Seconds the lamp stays dark before the bulb is changed, and the last of them, in which its
+/// socket stands empty.
+const DARK: f64 = 14.0;
+const CHANGE: f64 = 1.2;
+
+/// The switch-ons a fresh bulb will stand.
+fn rating(luck: &mut Rng) -> f64 {
+    RATED * (0.5 + luck.unit())
+}
+
 struct Moth {
     seed: i64,
     rng: Rng,
+    /// The bulbs' own draws, the switch-ons left in this one, whether the lamp was on at the last
+    /// tick, and the seconds since the bulb blew.
+    luck: Rng,
+    life: f64,
+    on: bool,
+    blown: Option<f64>,
     /// The orbit's angle in radians, seen edge-on: its cosine picks the moth's cell of the mark,
     /// and its sine whether the moth is in front of the bulb.
     theta: f64,
@@ -62,9 +86,14 @@ struct Moth {
 
 impl Moth {
     fn new(seed: u64) -> Self {
+        let mut luck = Rng::new(!seed);
         Self {
             seed: seed.cast_signed(),
             rng: Rng::new(seed),
+            life: rating(&mut luck),
+            luck,
+            on: false,
+            blown: None,
             theta: 0.0,
             light: 0.0,
             perch: 1.0,
@@ -84,7 +113,26 @@ impl Shader for Moth {
             Spell::Wait => 0.4,
             Spell::Idle => NIGHT * (1.0 + BREATH * (TAU * t / BREATH_SECS).sin()),
         };
-        self.light = lag(self.light, light, if busy { 0.25 } else { 0.9 });
+        let on = stage.spell != Spell::Idle;
+        if on && !self.on && self.blown.is_none() {
+            self.life -= 1.0;
+            if self.life <= 0.0 {
+                // the filament goes in a last white surge
+                (self.blown, self.bumped, self.light) = (Some(0.0), t, 1.5);
+            }
+        }
+        self.on = on;
+        if busy {
+            self.life -= BURN * TICK_SECS / 3600.0;
+        }
+        match self.blown {
+            None => self.light = lag(self.light, light, if busy { 0.25 } else { 0.9 }),
+            Some(dark) if dark < DARK => {
+                self.light = lag(self.light, 0.0, 0.08);
+                self.blown = Some(dark + TICK_SECS);
+            }
+            Some(_) => (self.blown, self.life) = (None, rating(&mut self.luck)),
+        }
         if stage.spell == Spell::Wait
             && t >= self.flight
             && self.perch > 0.9
@@ -144,7 +192,11 @@ impl Shader for Moth {
             frac(t / 3.7) < 0.1
         };
         let wing = if open { 'ж' } else { 'х' };
-        let lamp = if self.light < 0.04 {
+        // with no lamp to circle, the moth is out over the caption
+        let lost = self.blown.is_some() && self.light < 0.04;
+        let lamp = if self.blown.is_some_and(|dark| dark > DARK - CHANGE) {
+            Ink::of(' ')
+        } else if self.light < 0.04 {
             Ink::of('○').fg(palette.grey(0.35))
         } else {
             let bulb = if flash > 0.0 {
@@ -158,14 +210,15 @@ impl Shader for Moth {
         };
         let gap = Ink::of(' ');
         let mut mark = vec![gap, lamp, gap];
-        let cell = if !aloft || side < -0.3 {
+        let perch = if !aloft || side < -0.3 {
             0
         } else if side > 0.3 {
             2
         } else {
             1
         };
-        match cell {
+        match perch {
+            _ if lost => {}
             1 if front > 0.0 => {
                 // in front of the bulb: a silhouette against the glare
                 let glare = amber.blend(palette.bg, 0.5 * light.min(1.0));
@@ -178,7 +231,7 @@ impl Shader for Moth {
                 } else {
                     0.6
                 };
-                mark[cell] =
+                mark[perch] =
                     Ink::of(wing).fg(palette.legible(DUSTY).blend(palette.grey(0.35), presence));
             }
         }
@@ -196,7 +249,13 @@ impl Shader for Moth {
         let centre = (n - 1.0) * (0.5 + 0.5 * (self.theta + 0.6).sin());
         let span = (n / 2.0 + 1.0).min(1.0 + 0.9 / side.max(0.12));
         let dusk = palette.grey(0.2);
+        let roam = cell((n - 1.0).max(0.0) * noise(t * 0.22, self.seed.wrapping_add(11)));
         canvas.letters = stage.letters(|i, _| {
+            if lost && i == roam {
+                // open-winged always: shut, it would read as a letter
+                let beat = 0.5 + 0.3 * (TAU * t / 0.7).sin();
+                return Ink::of('ж').fg(palette.legible(DUSTY).blend(palette.grey(0.35), beat));
+            }
             let i = real(i);
             let lit = (light * glow(i + 3.0, reach)).min(1.0);
             let dark = shade * bump(i - centre, span);
