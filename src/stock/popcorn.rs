@@ -1,7 +1,8 @@
 //! Popcorn: every letter is a kernel, and the work is the heat. Each kernel pops at a heat of its
 //! own, most of them close together: the pan warms, a few go early, then nearly all at once, then
 //! the stragglers, and one in twenty never does. When the pan falls quiet the bowl is emptied and
-//! the next batch goes in.
+//! the next batch goes in. Some batches are more alike than others, and a hot flame under a full
+//! pan of like kernels pops them faster than the pan can hold: the batch spills over its side.
 
 use super::FABLE;
 use crate::Spell;
@@ -27,6 +28,11 @@ const DUD: f64 = 0.05;
 /// Quanta of heat a second that a wait still gives.
 const PILOT: f64 = 8.0;
 const QUIET: f64 = 1.6;
+/// The pops within about a third of a second that fill the pan to its brim, as a share of its
+/// kernels and at the fewest, and the most pieces that land outside it.
+const BRIM: f64 = 0.3;
+const FEWEST: f64 = 5.0;
+const SPILL: usize = 6;
 const KERNEL: Rgb = Rgb(214.0, 142.0, 36.0);
 const FLUFF: Rgb = Rgb(255.0, 246.0, 220.0);
 
@@ -44,6 +50,12 @@ struct Popcorn {
     /// Seconds the pan has been quiet, and when a kernel last popped.
     quiet: f64,
     latest: f64,
+    /// The pops still crowding the pan, and when each piece that spilled out of it landed.
+    rush: f64,
+    spilt: Vec<f64>,
+    /// The batches' own draws, and how far this batch's kernels differ, as a share of [`SPREAD`].
+    luck: Rng,
+    unlike: f64,
 }
 
 impl Popcorn {
@@ -54,6 +66,10 @@ impl Popcorn {
             heat: 0.0,
             quiet: 0.0,
             latest: f64::NEG_INFINITY,
+            rush: 0.0,
+            spilt: Vec::new(),
+            luck: Rng::new(!seed),
+            unlike: 1.0,
         }
     }
 
@@ -66,7 +82,7 @@ impl Popcorn {
             pops_at: if self.rng.chance(DUD) {
                 f64::INFINITY
             } else {
-                (HEAT + SPREAD * bell).max(soonest)
+                (HEAT + SPREAD * self.unlike * bell).max(soonest)
             },
             popped: None,
         }
@@ -89,11 +105,18 @@ impl Shader for Popcorn {
         } else {
             0.4 * f64::from(stage.fresh()) + PILOT * TICK_SECS
         };
+        let crowd = self.rush * (-TICK_SECS / 0.3_f64).exp();
+        self.rush = crowd;
         for kernel in &mut self.kernels {
             if kernel.popped.is_none() && self.heat >= kernel.pops_at {
                 kernel.popped = Some(stage.t);
                 self.latest = stage.t;
+                self.rush += 1.0;
             }
+        }
+        let brim = (BRIM * real(self.kernels.len())).max(FEWEST);
+        if self.rush > crowd.max(brim) && self.spilt.len() < SPILL {
+            self.spilt.push(stage.t);
         }
         let spent = self
             .kernels
@@ -104,7 +127,9 @@ impl Shader for Popcorn {
             if self.quiet > QUIET {
                 // the bowl is emptied, and the next batch goes into a cold pan
                 self.kernels.clear();
+                self.spilt.clear();
                 (self.heat, self.quiet) = (0.0, 0.0);
+                self.unlike = 0.6 + self.luck.unit();
             }
         }
     }
@@ -147,6 +172,18 @@ impl Shader for Popcorn {
             }
         });
         canvas.mark = vec![self.bullet(stage, palette)];
+        if !self.spilt.is_empty() {
+            let spilt = self.spilt.iter().map(|&landed| {
+                let age = stage.t - landed;
+                let bounce = (-age / 0.5).exp() * (18.0 * age).sin().abs();
+                Ink::of('✽')
+                    .fg(palette
+                        .legible(FLUFF)
+                        .blend(palette.grey(0.6), 0.6 + 0.4 * bounce))
+                    .bold(age < 0.4)
+            });
+            canvas.tail = std::iter::once(Ink::default()).chain(spilt).collect();
+        }
     }
 
     fn bullet(&self, stage: &Stage, palette: Palette) -> Ink {
