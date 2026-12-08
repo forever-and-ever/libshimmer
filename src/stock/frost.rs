@@ -1,7 +1,8 @@
 //! Frost: waiting is cold. While the host waits, frost creeps in from both ends of the caption in
 //! fern-like fingers, turning letters to rime and growing frost flowers in the gaps between words,
 //! and it goes on growing between bouts, glinting. Work is warmth: it thaws the line, leaving
-//! letters wet and glistening for a moment, and steady work shows as a faint heat shimmer.
+//! letters wet and glistening for a moment, and steady work shows as a faint heat shimmer. A line
+//! left frozen through for a very long time grows, in the mark, one true six-armed crystal.
 
 use super::OPUS;
 use crate::Spell;
@@ -28,6 +29,8 @@ const LETTERS: usize = 160;
 const GLINTS: f64 = 3.0;
 const IDLE_GLINTS: f64 = 1.0;
 const GLINT: f64 = 0.3;
+/// Seconds the whole caption must stay frozen through before the true crystal grows.
+const DEEP: f64 = 120.0;
 
 struct Frost {
     seed: i64,
@@ -41,6 +44,8 @@ struct Frost {
     mean: f64,
     /// The letter that last glinted, and when.
     glint: Option<(usize, f64)>,
+    /// Seconds the whole caption has been frozen through.
+    deep: f64,
 }
 
 impl Frost {
@@ -53,6 +58,7 @@ impl Frost {
             warm: 0.0,
             mean: 0.0,
             glint: None,
+            deep: 0.0,
         }
     }
 }
@@ -104,6 +110,11 @@ impl Shader for Frost {
             sum += self.ice[i];
         }
         self.mean = if n > 0 { sum / real(n) } else { 0.0 };
+        self.deep = if self.mean > 0.97 {
+            self.deep + TICK_SECS
+        } else {
+            0.0
+        };
         let glints = if stage.spell == Spell::Idle {
             IDLE_GLINTS
         } else {
@@ -154,8 +165,16 @@ impl Shader for Frost {
             }
             Ink::default().fg(fg).bold(glint > 0.5)
         });
-        let mark = if self.mean > 0.5 { '❆' } else { '❅' };
-        canvas.mark = vec![Ink::of(mark).fg(rime.blend(hearth, smooth(0.0, 0.6, self.mean)))];
+        canvas.mark = vec![if self.deep > DEEP {
+            // the true crystal turns in the light
+            let turn = noise(t * 0.6, self.seed.wrapping_add(9));
+            Ink::of('❄')
+                .fg(white.blend(rime, smooth(0.45, 0.75, turn)))
+                .bold(true)
+        } else {
+            let mark = if self.mean > 0.5 { '❆' } else { '❅' };
+            Ink::of(mark).fg(rime.blend(hearth, smooth(0.0, 0.6, self.mean)))
+        }];
     }
 
     fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
