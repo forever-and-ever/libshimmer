@@ -5,7 +5,9 @@
 //! `b4:600` works at intensity 4 for 600 seconds of the host's, and `b:2` at brisk; `w:30` waits;
 //! `i:120` rests. `12*(b:2 w:2)` says its bracket twelve times over.
 
-use libshimmer::{Glyphs, Ink, Intensity, Motion, Palette, Recipe, Rgb, Row, Shimmer, Spell, TICK, stock};
+use libshimmer::{
+    Glyphs, Ink, Intensity, Motion, Palette, Recipe, Rgb, Row, Shimmer, Spell, TICK, stock,
+};
 
 /// What a script commands at one tick.
 enum Command {
@@ -30,7 +32,8 @@ pub struct Reenactment {
 }
 
 fn summon(recipe: &'static Recipe, seed: u64) -> Shimmer {
-    Shimmer::new(recipe, seed, Glyphs::BASE.union(Glyphs::OCTANTS)).expect("every repertoire is granted")
+    Shimmer::new(recipe, seed, Glyphs::BASE.union(Glyphs::OCTANTS))
+        .expect("every repertoire is granted")
 }
 
 impl Reenactment {
@@ -50,7 +53,13 @@ impl Reenactment {
             }
             let (head, seconds) = word.split_once(':').ok_or_else(bad)?;
             let seconds: f64 = seconds.parse().map_err(|_| bad())?;
-            let level = |default: f64| if head.len() > 1 { head[1..].parse().map_err(|_| bad()) } else { Ok(default) };
+            let level = |default: f64| {
+                if head.len() > 1 {
+                    head[1..].parse().map_err(|_| bad())
+                } else {
+                    Ok(default)
+                }
+            };
             let cast = match head.as_bytes().first() {
                 Some(b'b') => Command::Cast(Spell::Busy, level(1.0)?),
                 Some(b'w') => Command::Cast(Spell::Wait, level(0.0)?),
@@ -60,12 +69,23 @@ impl Reenactment {
             cues.push((span, cast));
             span += (seconds / TICK.as_secs_f64()).round() as u32;
         }
-        Ok(Self { recipe, seed, cues, span, shimmer: summon(recipe, seed), tick: 0, given: 0, spell: Spell::Idle, level: 0.0 })
+        Ok(Self {
+            recipe,
+            seed,
+            cues,
+            span,
+            shimmer: summon(recipe, seed),
+            tick: 0,
+            given: 0,
+            spell: Spell::Idle,
+            level: 0.0,
+        })
     }
 
     /// Runs one tick of the host's, after the commands that fall on it.
     pub fn step(&mut self) {
-        while let Some((_, command)) = self.cues.get(self.given).filter(|(at, _)| *at <= self.tick) {
+        while let Some((_, command)) = self.cues.get(self.given).filter(|(at, _)| *at <= self.tick)
+        {
             match command {
                 Command::Show(caption) => self.shimmer.show(caption),
                 &Command::Cast(spell, level) => {
@@ -92,7 +112,13 @@ impl Reenactment {
 
     #[must_use]
     pub fn row(&self, palette: Palette) -> Row {
-        self.shimmer.status(palette, Motion { mark: true, letters: true })
+        self.shimmer.status(
+            palette,
+            Motion {
+                mark: true,
+                letters: true,
+            },
+        )
     }
 }
 
@@ -101,10 +127,20 @@ fn unrolled(script: &str) -> Result<String, String> {
     let Some((before, after)) = script.split_once("*(") else {
         return Ok(script.to_owned());
     };
-    let (inner, rest) = after.split_once(')').ok_or("the script opens a bracket it never closes")?;
-    let (before, times) = before.rsplit_once(char::is_whitespace).map_or(("", before), |(before, times)| (before, times));
-    let times: usize = times.parse().map_err(|_| format!("the script repeats a bracket {times} times"))?;
-    Ok(format!("{before} {} {}", vec![inner; times].join(" "), unrolled(rest)?))
+    let (inner, rest) = after
+        .split_once(')')
+        .ok_or("the script opens a bracket it never closes")?;
+    let (before, times) = before
+        .rsplit_once(char::is_whitespace)
+        .map_or(("", before), |(before, times)| (before, times));
+    let times: usize = times
+        .parse()
+        .map_err(|_| format!("the script repeats a bracket {times} times"))?;
+    Ok(format!(
+        "{before} {} {}",
+        vec![inner; times].join(" "),
+        unrolled(rest)?
+    ))
 }
 
 /// The pixels of the octant-repertoire glyph that `symbol` is, or of the block element it shares
@@ -112,7 +148,9 @@ fn unrolled(script: &str) -> Result<String, String> {
 #[must_use]
 pub fn octant(symbol: &str) -> Option<u8> {
     let mut chars = symbol.chars();
-    let glyph = chars.next().filter(|glyph| !glyph.is_ascii() && chars.next().is_none())?;
+    let glyph = chars
+        .next()
+        .filter(|glyph| !glyph.is_ascii() && chars.next().is_none())?;
     (0..=u8::MAX).find(|&pixels| Glyphs::octant(pixels) == glyph)
 }
 
@@ -132,8 +170,19 @@ pub fn wire(row: &Row) -> Vec<u8> {
                 wire.extend(symbol.bytes());
             }
         }
-        let Ink { fg, bg, bold, underline, .. } = ink;
-        wire.push(u8::from(bold) | u8::from(fg.is_some()) << 1 | u8::from(bg.is_some()) << 2 | u8::from(underline.is_some()) << 3);
+        let Ink {
+            fg,
+            bg,
+            bold,
+            underline,
+            ..
+        } = ink;
+        wire.push(
+            u8::from(bold)
+                | u8::from(fg.is_some()) << 1
+                | u8::from(bg.is_some()) << 2
+                | u8::from(underline.is_some()) << 3,
+        );
         for color in [fg, bg, underline] {
             wire.extend(color.unwrap_or(Rgb::new(0, 0, 0)).bytes());
         }
@@ -187,7 +236,11 @@ mod side {
         with(|side| {
             let (slot, recipe, script) = (slot as usize, recipe as usize, script as usize);
             let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-            let staged = Reenactment::stage(&text(&side.inbox[..recipe]), u64::from(seed), &text(&side.inbox[recipe..recipe + script]));
+            let staged = Reenactment::stage(
+                &text(&side.inbox[..recipe]),
+                u64::from(seed),
+                &text(&side.inbox[recipe..recipe + script]),
+            );
             if side.cast.len() <= slot {
                 side.cast.resize_with(slot + 1, || None);
             }
@@ -232,7 +285,10 @@ mod side {
         let painted = on(slot, |reenactment| {
             let mut wire = vec![reenactment.spell as u8];
             wire.extend(reenactment.level.to_le_bytes());
-            wire.extend(super::wire(&reenactment.row(Palette { fg: rgb(fg), bg: rgb(bg) })));
+            wire.extend(super::wire(&reenactment.row(Palette {
+                fg: rgb(fg),
+                bg: rgb(bg),
+            })));
             wire
         });
         with(|side| {
