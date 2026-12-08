@@ -1,7 +1,7 @@
 slug = "eggs"
 title = "easter eggs and milestones"
 description = "Rare moments proposed for libshimmer's stock shimmers, each reenacted by the real crate compiled to wasm: the status line plays the seconds around the moment, after the work that leads to it."
-where = "branch eggs · the real crate, compiled to wasm"
+where = "the real crate, compiled to wasm"
 
 [[group]]
 name = "Relay"
