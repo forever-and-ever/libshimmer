@@ -1,13 +1,15 @@
 //! Backtrack: a solver at work on a hard random formula, a variable under every letter. It guesses the
 //! leftmost free variable, in bold, and follows what the guess forces; when a clause comes up
 //! empty its three letters flare, and the solver retreats, undoing the trail letter by letter to
-//! the last guess it has not yet tried both ways. A formula satisfied washes green, one exhausted
-//! goes dark, and the next is posed.
+//! the last guess it has not yet tried both ways. A formula satisfied washes green, or gold when the
+//! solver never once had to retreat, and the next is posed. Now and then one is posed blind, with
+//! no answer hidden in it: most of those have none at all, and the solver must try every way
+//! before the formula goes dark.
 
 use super::FABLE;
 use crate::Spell;
-use crate::kit::{CORAL, CYAN, MINT, Rng, TANGERINE, WHITE, bump, cell, real};
-use crate::paint::{Ink, Palette};
+use crate::kit::{CORAL, CYAN, GOLD, MINT, Rng, TANGERINE, WHITE, bump, cell, real};
+use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
 
@@ -24,8 +26,11 @@ pub(super) const RECIPE: Recipe = Recipe {
 const STEP: f64 = 6.0;
 const BURST: f64 = 6.0;
 const PATIENCE: f64 = 2.0;
-/// Seconds a finished formula holds.
+/// Seconds a satisfied formula holds, and an exhausted one.
 const HOLD: f64 = 1.0;
+const MOURN: f64 = 3.0;
+/// The odds that a formula is posed blind.
+const BLIND: f64 = 1.0 / 24.0;
 
 /// One assignment on the trail: forced by the formula or by a guess already tried the other way,
 /// or else a guess.
@@ -44,6 +49,10 @@ enum Mode {
 
 struct Backtrack {
     rng: Rng,
+    /// The blind formulas' own draws, and whether the search of this formula has met an empty
+    /// clause.
+    luck: Rng,
+    stumbled: bool,
     /// The caption the formula was posed for, and the variable under each of its letters; a blank
     /// has none.
     posed: i64,
@@ -67,6 +76,8 @@ impl Backtrack {
     fn new(seed: u64) -> Self {
         Self {
             rng: Rng::new(seed),
+            luck: Rng::new(!seed),
+            stumbled: false,
             posed: 0,
             vars: Vec::new(),
             clauses: Vec::new(),
@@ -82,7 +93,7 @@ impl Backtrack {
     }
 
     /// Poses a fresh formula: dense enough to be hard, and built around a hidden assignment, so
-    /// that it can be satisfied.
+    /// that it can be satisfied, unless it is posed blind.
     fn pose(&mut self, stage: &Stage) {
         let mut count = 0;
         self.vars = stage
@@ -97,6 +108,7 @@ impl Backtrack {
             .collect();
         let ratio = 5.0 + 0.6 * self.rng.unit();
         let hidden: Vec<bool> = (0..count).map(|_| self.rng.chance(0.5)).collect();
+        let blind = self.luck.chance(BLIND);
         self.clauses = (0..cell((ratio * real(count)).round()))
             .map(|_| {
                 loop {
@@ -105,7 +117,7 @@ impl Backtrack {
                         .into_iter()
                         .map(|var| (var, self.rng.chance(0.5)))
                         .collect();
-                    if clause.iter().any(|&(var, value)| hidden[var] == value) {
+                    if blind || clause.iter().any(|&(var, value)| hidden[var] == value) {
                         break clause;
                     }
                 }
@@ -116,6 +128,7 @@ impl Backtrack {
         self.glow = vec![0.0; count];
         self.clash = vec![0.0; count];
         self.trail.clear();
+        self.stumbled = false;
         (self.mode, self.held) = (Mode::Search, 0.0);
     }
 
@@ -143,6 +156,7 @@ impl Backtrack {
                     for &(var, _) in clause {
                         self.clash[var] = 1.0;
                     }
+                    self.stumbled = true;
                     self.mode = Mode::Retreat;
                     return;
                 }
@@ -172,6 +186,15 @@ impl Backtrack {
                 }
             }
             None => self.mode = Mode::Barren,
+        }
+    }
+
+    /// The color of a satisfied formula: gold when every guess held.
+    fn laurel(&self) -> Rgb {
+        if self.stumbled || self.trail.is_empty() {
+            MINT
+        } else {
+            GOLD
         }
     }
 }
@@ -206,7 +229,12 @@ impl Shader for Backtrack {
         }
         if matches!(self.mode, Mode::Solved | Mode::Barren) {
             self.held += TICK_SECS;
-            if self.held > HOLD {
+            let hold = if self.mode == Mode::Barren {
+                MOURN
+            } else {
+                HOLD
+            };
+            if self.held > hold {
                 self.pose(stage);
             }
         }
@@ -226,7 +254,7 @@ impl Shader for Backtrack {
                 (Mode::Solved, Some(_)) => {
                     let wash = bump(real(i) - 40.0 * self.held, 4.0);
                     Ink::default()
-                        .fg(hot.blend(palette.legible(MINT), wash))
+                        .fg(hot.blend(palette.legible(self.laurel()), wash))
                         .bold(true)
                 }
                 (_, Some(value)) => {
@@ -252,7 +280,7 @@ impl Shader for Backtrack {
         let (glyph, hue) = match self.mode {
             Mode::Search => ('⊢', CYAN),
             Mode::Retreat => ('⊥', CORAL),
-            Mode::Solved => ('⊨', MINT),
+            Mode::Solved => ('⊨', self.laurel()),
             Mode::Barren => ('⊬', CORAL),
         };
         let live = stage.spell != Spell::Idle;
