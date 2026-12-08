@@ -3,8 +3,10 @@
 //! casts about until she finds it, cuts a piece and carries it home, and the scent she lays on the
 //! way back is what calls her sisters out: the more leaf comes home, the stronger the trail and
 //! the thicker the traffic on it. When the plant is bare the ants come home with nothing, lay no
-//! scent, and the colony stands down as the trail fades. Beneath the words an ant is a cell of
-//! her own color, and a leaf a green one; in the gaps and on open ground they show themselves.
+//! scent, and the colony stands down as the trail fades. The ants walk over the words, too few at
+//! a time to hide the caption, and the scent is the violet beneath them: a laden ant smears it on
+//! every cell she leaves and now and then dabs a drop, and new scent gleams before it settles
+//! into the trail.
 //!
 //! Now and then it rains: the trail washes out, the ants drop their leaves and run for the nest,
 //! and afterwards a scout must find the plant again. And a throng on open ground draws a bird.
@@ -22,17 +24,7 @@ pub(super) const RECIPE: Recipe = Recipe {
     credit: USER,
     needs: Glyphs::BASE,
     listens: false,
-    summon: |seed| Box::new(Ants::new(seed, /*covered*/ true)),
-};
-
-/// The same colony with its ants drawn over the letters, to set beside the other.
-pub(super) const OVER: Recipe = Recipe {
-    name: "Ants over",
-    blurb: "leafcutters walk over the words",
-    credit: USER,
-    needs: Glyphs::BASE,
-    listens: false,
-    summon: |seed| Box::new(Ants::new(seed, /*covered*/ false)),
+    summon: |seed| Box::new(Ants::new(seed)),
 };
 
 /// Cells of open ground past the caption, and the cells of the plant beyond them.
@@ -40,9 +32,10 @@ const REACH: usize = 9;
 const PLANT: usize = 3;
 /// The most leaves the plant holds, three to a cell, and the quanta that grow one.
 const LEAVES: usize = 9;
-const FARE: f64 = 200.0;
-/// The most ants out at once, and the dropped leaves the ground keeps.
-const COLONY: usize = 12;
+const FARE: f64 = 500.0;
+/// Cells of ground to each ant of a throng, which is as many as the trail bears, and the dropped
+/// leaves the ground keeps.
+const ROOM: usize = 6;
 const LITTER: usize = 8;
 /// Cells a second: a scout casting about, an ant on a strong trail, one under a leaf, one in
 /// flight.
@@ -53,22 +46,27 @@ const FLEE: f64 = 10.0;
 /// Seconds to cut a leaf, and to find a bare plant bare.
 const CUT: f64 = 0.8;
 const SNIFF: f64 = 0.4;
-/// Seconds in which scent fades to 1/e, dry and in rain, and the scent a laden ant lays on a cell.
+/// Seconds in which scent fades to 1/e, dry and in rain, and in which new scent's gleam does.
 const EVAPORATE: f64 = 6.0;
 const WASH: f64 = 0.7;
-const DEPOSIT: f64 = 0.5;
+const GLEAM: f64 = 0.3;
+/// The scent a laden ant smears on each cell she leaves, the odds that she dabs a drop there as
+/// well, and the scent in a dab.
+const SMEAR: f64 = 0.3;
+const DABBING: f64 = 0.125;
+const DAB: f64 = 1.6;
 /// Scouts a second that leave a busy nest unbidden, and the most a strong trail calls out.
 const SCOUTS: f64 = 0.1;
 const RECRUIT: f64 = 1.6;
-/// How far one ant home from a bare plant damps the call, and the seconds the damping lasts.
+/// How far one ant home from a bare plant slows the leaving, scouts' and called alike, and the
+/// seconds the damping lasts.
 const DAMP: f64 = 3.0;
 const SULK: f64 = 8.0;
 /// Seconds of work between rains, give or take half, and a rain's seconds.
 const DRY: f64 = 200.0;
 const RAIN: f64 = 8.0;
-/// The ants that make a throng, the seconds of one, give or take half, that draw the bird, the
-/// cells a second it glides, and the seconds the colony keeps to the nest after it strikes.
-const THRONG: usize = 6;
+/// The seconds of throng, give or take half, that draw the bird, the cells a second it glides,
+/// and the seconds the colony keeps to the nest after it strikes.
 const RAID: f64 = 70.0;
 const GLIDE: f64 = 5.0;
 const PECK: f64 = 0.7;
@@ -103,21 +101,24 @@ struct Ant {
     spurned: bool,
 }
 
-/// What stands on a cell of the ground.
+/// What a cell of the ground bears.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum On {
     Bare,
     Ant,
+    /// A leaf carried over the words.
     Leaf,
+    /// A leaf dropped, lying beneath them.
+    Litter,
 }
 
 struct Ants {
     rng: Rng,
-    /// Whether the words cover the ants beneath them.
-    covered: bool,
     ants: Vec<Ant>,
-    /// The scent on each cell of the ground, and the cells where a dropped leaf lies.
+    /// The scent on each cell of the ground, the part of it new enough to gleam, and the cells
+    /// where a dropped leaf lies.
     scent: Vec<f64>,
+    gleam: Vec<f64>,
     litter: Vec<usize>,
     /// The plant's leaves, and the share of the next the work has grown.
     leaves: usize,
@@ -153,12 +154,12 @@ fn about(mean: f64, rng: &mut Rng) -> f64 {
 }
 
 impl Ants {
-    fn new(seed: u64, covered: bool) -> Self {
+    fn new(seed: u64) -> Self {
         let mut rng = Rng::new(seed);
         Self {
-            covered,
             ants: Vec::new(),
             scent: Vec::new(),
+            gleam: Vec::new(),
             litter: Vec::new(),
             leaves: 0,
             growth: 0.0,
@@ -178,12 +179,17 @@ impl Ants {
         }
     }
 
+    /// Whether the ants out are a throng on `ground` cells of trail.
+    fn thronged(&self, ground: usize) -> bool {
+        self.ants.len() >= ground.div_ceil(ROOM)
+    }
+
     /// The bird's tick: a throng draws it, it glides in over the open ground from the far end, and
     /// takes the first ant it comes over; under the words they are safe.
     fn hunt(&mut self, stage: &Stage, words: usize) {
         self.alarm = (self.alarm - TICK_SECS).max(0.0);
         let Some(at) = self.bird else {
-            if stage.busy() && self.ants.len() >= THRONG {
+            if stage.busy() && self.thronged(words + REACH) {
                 self.throng += TICK_SECS;
             }
             if self.throng > self.raid && self.rain <= 0.0 {
@@ -246,12 +252,13 @@ impl Ants {
         if ant.errand != Errand::Seek {
             ant.facing = -1.0;
         }
+        let rank = ant.at.floor();
         ant.at += ant.facing * speed * TICK_SECS;
-        if ant.errand == Errand::Haul && ant.at >= 0.0 {
-            let now = cell(ant.at).min(ground - 1);
-            if now != here {
-                self.scent[now] += DEPOSIT;
-            }
+        if ant.errand == Errand::Haul && ant.at.floor() < rank {
+            // she lays behind her, on the cell she leaves
+            let laid = SMEAR + if self.rng.chance(DABBING) { DAB } else { 0.0 };
+            self.scent[here] += laid;
+            self.gleam[here] += laid;
         }
         let plant = real(ground) - 0.5;
         if ant.errand == Errand::Seek && ant.at >= plant {
@@ -273,6 +280,7 @@ impl Shader for Ants {
         let words = stage.caption.len();
         let ground = words + REACH;
         self.scent.resize(ground, 0.0);
+        self.gleam.resize(ground, 0.0);
         self.litter.retain(|&at| at < ground);
         if self.rain > 0.0 {
             self.rain -= TICK_SECS;
@@ -288,6 +296,10 @@ impl Shader for Ants {
         for scent in &mut self.scent {
             *scent *= fade;
         }
+        let dull = (-TICK_SECS / GLEAM).exp();
+        for gleam in &mut self.gleam {
+            *gleam *= dull;
+        }
         if stage.busy() {
             self.growth = (self.growth + f64::from(stage.fresh()) / FARE).min(1.0);
             if self.growth >= 1.0 && self.leaves < LEAVES {
@@ -299,15 +311,14 @@ impl Shader for Ants {
         let calm = !raining && self.alarm <= 0.0;
         // the scent at the door calls an ant out, and sisters home with nothing give her pause
         self.gloom *= (-TICK_SECS / SULK).exp();
-        let call = 1.0 - (-self.scent.iter().take(3).sum::<f64>() / 3.0).exp();
-        let call = RECRUIT * call / (1.0 + DAMP * self.gloom);
+        let call = RECRUIT * (1.0 - (-self.scent.iter().take(3).sum::<f64>() / 3.0).exp());
         let rate = match stage.spell {
             Spell::Busy => SCOUTS + call,
             Spell::Wait => SCOUTS / 3.0 + call,
             Spell::Idle => 0.0,
-        };
+        } / (1.0 + DAMP * self.gloom);
         let clear = self.ants.iter().all(|ant| ant.at > 1.5 || ant.facing < 0.0);
-        if calm && clear && self.ants.len() < COLONY && self.rng.chance(rate * TICK_SECS) {
+        if calm && clear && !self.thronged(ground) && self.rng.chance(rate * TICK_SECS) {
             self.ants.push(Ant {
                 at: -0.5,
                 facing: 1.0,
@@ -341,13 +352,13 @@ impl Shader for Ants {
         let mut on = vec![On::Bare; ground];
         for &at in &self.litter {
             if let Some(slot) = on.get_mut(at) {
-                *slot = On::Leaf;
+                *slot = On::Litter;
             }
         }
         for ant in self.ants.iter().filter(|ant| ant.at >= 0.0) {
             let at = cell(ant.at).min(ground - 1);
             // she carries her leaf before her
-            if ant.errand == Errand::Haul && at > 0 && on[at - 1] == On::Bare {
+            if ant.errand == Errand::Haul && at > 0 && on[at - 1] != On::Ant {
                 on[at - 1] = On::Leaf;
             }
             on[at] = On::Ant;
@@ -366,13 +377,15 @@ impl Shader for Ants {
             .pecked
             .filter(|&(_, when)| t - when < PECK)
             .map(|(at, _)| at);
-        // the ink of ground cell `at`: `shown` where an ant shows herself, `blank` where no
-        // letter stands
-        let ink = |at: usize, shown: bool, blank: bool| {
-            let trail = strength(self.scent.get(at).copied().unwrap_or(0.0));
-            let scented = |ink: Ink| {
-                if trail > 0.03 {
-                    ink.bg(SCENT.blend(palette.bg, 0.34 * trail))
+        // the ink of ground cell `at`, where a letter stands unless the cell is `blank`
+        let ink = |at: usize, blank: bool| {
+            let laid = |scent: &[f64]| scent.get(at).copied().unwrap_or(0.0);
+            // a smear gleams at the full while it is new, and a dab for longer
+            let trail = 0.34 * strength(laid(&self.scent));
+            let fresh = (laid(&self.gleam) / SMEAR).min(1.0);
+            let on_scent = |ink: Ink, glow: f64| {
+                if glow > 0.01 {
+                    ink.bg(SCENT.blend(palette.bg, glow))
                 } else {
                     ink
                 }
@@ -382,27 +395,32 @@ impl Shader for Ants {
                 return Ink::of('▼').fg(palette.ink_on(beak)).bg(beak).bold(true);
             }
             if bird == Some(at) {
-                return scented(Ink::of('v').fg(palette.legible(WHITE)).bold(true));
+                return on_scent(Ink::of('v').fg(palette.legible(WHITE)).bold(true), trail);
             }
-            match (on[at], shown) {
-                (On::Ant, true) => scented(Ink::of('ӝ').fg(chitin).bold(true)),
-                (On::Leaf, true) => scented(Ink::of('◖').fg(leaf).bold(true)),
-                (On::Ant, false) => Ink::default().fg(palette.ink_on(chitin)).bg(chitin),
-                (On::Leaf, false) => Ink::default().fg(palette.ink_on(leaf)).bg(leaf),
-                (On::Bare, _) => {
+            // whoever stands on a cell hides its gleam
+            match on[at] {
+                On::Ant => on_scent(Ink::of('ӝ').fg(chitin).bold(true), trail),
+                On::Leaf => on_scent(Ink::of('◖').fg(leaf).bold(true), trail),
+                On::Litter if blank => on_scent(Ink::of('◖').fg(leaf), trail),
+                // a letter over a dropped leaf takes its green
+                On::Litter => on_scent(Ink::default().fg(leaf).bold(true), trail),
+                On::Bare => {
+                    let glow = trail + 0.3 * fresh;
                     let wet = raining && chance(beat ^ salt(at).wrapping_mul(7919), 0.3);
-                    scented(if wet && blank {
+                    let ink = if wet && blank {
                         Ink::of(pick(beat.wrapping_add(salt(at)), &['\'', ',', '.', '`'])).fg(water)
+                    } else if wet {
+                        Ink::default().fg(water)
                     } else {
-                        Ink::default().fg(if wet { water } else { grey })
-                    })
+                        // a letter on new scent brightens with it
+                        let lit = palette.ink_on(SCENT.blend(palette.bg, glow));
+                        Ink::default().fg(lit.blend(grey, fresh))
+                    };
+                    on_scent(ink, glow)
                 }
             }
         };
-        canvas.letters = stage.letters(|i, letter| {
-            let blank = letter.trim().is_empty();
-            ink(i, blank || !self.covered, blank)
-        });
+        canvas.letters = stage.letters(|i, letter| ink(i, letter.trim().is_empty()));
         let sprays = self.leaves.div_ceil(3);
         let cutting = t - self.cut < CUT;
         let plant = (0..PLANT).map(|k| {
@@ -416,7 +434,7 @@ impl Shader for Ants {
             }
         });
         canvas.tail = (words..ground)
-            .map(|at| ink(at, true, true))
+            .map(|at| ink(at, true))
             .chain(plant)
             .collect();
         let fresh = t - self.homed < 0.3;

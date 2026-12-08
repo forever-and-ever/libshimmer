@@ -93,7 +93,6 @@ pub static ROSTER: &[Recipe] = &[
     koi::RECIPE,
     cataclysm::RECIPE,
     ants::RECIPE,
-    ants::OVER,
 ];
 
 /// The stock recipe named `name`.
