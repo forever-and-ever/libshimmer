@@ -5,6 +5,7 @@
 - add rare moments, each earned by how the host works: a moth in Relay's contacts; divergence and grokking in Descent; mushrooms and a fairy ring in Mycelium; the Dragon Gate and a heron in Koi; a Type Ia detonation and Hawking evaporation in Supernova; a blown bulb in Moth; a wish in Dandelion; an ambulance in Gridlock; burnt steel in Forge; a snapped string in Yo-yo; a pan that spills in Popcorn; dizziness and hiccups in Critter; a comet in Orrery; the migrating generation in Caterpillar; a true crystal in Frost; and, in Backtrack, a formula with no answer
 - add milestones: Relay's full period, Forge's dagger, Yo-yo's walk of the dog, Backtrack's flawless solve, and a koi that grows with every pellet; Supernova's pulsars now spin down
 - keep Relay's lit letters legible on a light terminal
+- redraw Belousov: smooth waves along the caption in the catalyst's own red and blue, set off by a spiral that no longer turns like clockwork
 - `media/proofs.py` assembles proof sheets: pages on which the crate itself, compiled to wasm, reenacts chosen moments
 
 ## 1.2.1

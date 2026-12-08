@@ -1,0 +1,63 @@
+slug = "belousov"
+title = "belousov: redrawn"
+description = "Belousov redrawn: a spiral in a dish sets off chemical waves along the caption."
+where = "branch belousov · the real crate, compiled to wasm"
+
+[[group]]
+name = "The reactor"
+note = "The mark is a dish in which a spiral wave turns, and the caption lies on a line of the same reagent. A wave is a white front with the blue of the oxidized catalyst behind it, fading through violet back to the red-grey of rest. The line cannot follow the spiral turn for turn and takes every other wave; the first letter only flickers at the ones it refuses."
+
+[[group.proof]]
+recipe = "Belousov"
+name = "Brisk work"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:60"
+start = 20.0
+span = 8.0
+what = "Waves leave the dish and cross the caption one behind another, and run out past its end."
+when = "Brisk work."
+
+[[group.proof]]
+recipe = "Belousov"
+name = "A spark"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:40"
+start = 32.4
+span = 3.2
+what = "Work strikes a spark in the line. A front runs each way from it: one goes out with the rest, and the other meets the next wave from the dish, and the two annihilate."
+when = "About once in four seconds of brisk work, oftener under more."
+
+[[group.proof]]
+recipe = "Belousov"
+name = "A trickle"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b0.3:60"
+start = 20.0
+span = 8.0
+what = "Everything slows together: the spiral, the waves it sets off, and the recovery behind them."
+when = "Work at a third of brisk."
+
+[[group.proof]]
+recipe = "Belousov"
+name = "A torrent"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:10 b4:60"
+start = 30.0
+span = 8.0
+what = "And quickens, with more sparks."
+when = "Work at intensity 4."
+
+[[group.proof]]
+recipe = "Belousov"
+name = "Waiting, then rest"
+kind = "story"
+seed = 1
+script = "c=Carrying_it_all_home b:10 w:10 i:24"
+start = 8.0
+span = 26.0
+what = "While the host waits the reaction creeps and no spark is struck; at rest it creeps slower still, and the red leaves the letters."
+when = "The host waits, then goes idle."
