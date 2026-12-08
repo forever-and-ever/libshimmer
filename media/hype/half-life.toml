@@ -1,0 +1,50 @@
+# A dependency update, and uranium-235 on its way to lead-207: eleven steps, seven α and four β.
+recipe = "Half-Life"
+
+# Brisk work: the nucleus rests in a gap of the caption; an α at 4.3 s, a β at 6.7 s.
+[[scene]]
+seed = 3
+script = "c=Stabilizing_the_core b:23.6 c=Stable i:12"
+start = 3.2
+span = 4.5
+elapsed = 8
+transcript = """
+0.0 › the core is unstable. make it stable
+0.0
+2.2 • {*Ran} cargo update --dry-run
+2.2   └ 11 breaking changes: 7 major, 4 minor
+"""
+
+# A pile: three nuclei of uranium-235, and at 136.7 s a neutron finds one.
+[[scene]]
+seed = 2
+script = "c=Stabilizing_the_core b:150"
+start = 135.6
+span = 7.4
+pace = 1.25
+elapsed = 260
+transcript = """
+1.0 • {*Edited} core.rs (+141 -92)
+1.0   └ split in two. 3 new warnings
+"""
+
+# The first nucleus again, further on: the short-lived end of its series, down to lead.
+[[scene]]
+seed = 3
+script = "c=Stabilizing_the_core b:23.6 c=Stable i:12"
+start = 13.0
+span = 9.6
+pace = 2
+elapsed = 1560
+
+# Rest: nothing decays, and the colors grey.
+[[scene]]
+seed = 3
+script = "c=Stabilizing_the_core b:23.6 c=Stable i:12"
+start = 22.6
+span = 5.0
+pace = 1.5
+transcript = """
+0.2 • {*Ran} cargo test
+1.3   └ test result: {+ok}. 207 passed; 0 failed
+"""
