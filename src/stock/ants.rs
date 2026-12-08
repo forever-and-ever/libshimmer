@@ -74,8 +74,8 @@ const GLIDE: f64 = 5.0;
 const PECK: f64 = 0.7;
 const ALARM: f64 = 4.0;
 
-const RUST: Rgb = Rgb(217.0, 104.0, 60.0);
-const LEAF: Rgb = Rgb(124.0, 207.0, 79.0);
+const CHITIN: Rgb = Rgb(154.0, 80.0, 58.0);
+const LEAF: Rgb = Rgb(104.0, 164.0, 84.0);
 const EARTH: Rgb = Rgb(184.0, 148.0, 106.0);
 const SCENT: Rgb = Rgb(150.0, 110.0, 240.0);
 const WATER: Rgb = Rgb(130.0, 190.0, 255.0);
@@ -352,8 +352,8 @@ impl Shader for Ants {
             }
             on[at] = On::Ant;
         }
-        let (rust, leaf, earth) = (
-            palette.legible(RUST),
+        let (chitin, leaf, earth) = (
+            palette.legible(CHITIN),
             palette.legible(LEAF),
             palette.legible(EARTH),
         );
@@ -385,9 +385,9 @@ impl Shader for Ants {
                 return scented(Ink::of('v').fg(palette.legible(WHITE)).bold(true));
             }
             match (on[at], shown) {
-                (On::Ant, true) => scented(Ink::of('ӝ').fg(rust).bold(true)),
+                (On::Ant, true) => scented(Ink::of('ӝ').fg(chitin).bold(true)),
                 (On::Leaf, true) => scented(Ink::of('◖').fg(leaf).bold(true)),
-                (On::Ant, false) => Ink::default().fg(palette.ink_on(rust)).bg(rust),
+                (On::Ant, false) => Ink::default().fg(palette.ink_on(chitin)).bg(chitin),
                 (On::Leaf, false) => Ink::default().fg(palette.ink_on(leaf)).bg(leaf),
                 (On::Bare, _) => {
                     let wet = raining && chance(beat ^ salt(at).wrapping_mul(7919), 0.3);
@@ -429,7 +429,7 @@ impl Shader for Ants {
 
     fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
         Ink::of('ӝ')
-            .fg(palette.legible(RUST))
+            .fg(palette.legible(CHITIN))
             .bold(!self.ants.is_empty())
     }
 }
