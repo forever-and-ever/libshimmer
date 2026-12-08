@@ -1,14 +1,18 @@
 //! Yo-yo: a cherry-red yo-yo on a cotton string. Work throws it down the line, where it spins and
-//! climbs back to the hand, and every 900 quanta it rocks the baby in a cradle of string. When the
+//! climbs back to the hand, and every 900 quanta it rocks the baby in a cradle of string, or, every
+//! fourth time, walks the dog out past the end of the line and back. When the
 //! host waits it throws a sleeper, spinning at the end of the string until work tugs it home;
-//! between bouts it dozes at the string's end, turning a quarter every five seconds.
+//! between bouts it dozes at the string's end, turning a quarter every five seconds. A cotton
+//! string is good for some hundreds of throws: then it snaps at the bottom of one, the yo-yo rolls
+//! away past the end of the line, and another, of another color, comes out of the pocket.
 
+use std::cmp::Ordering;
 use std::f64::consts::TAU;
 use std::mem;
 
 use super::OPUS;
 use crate::Spell;
-use crate::kit::{Rng, bump, frac, real};
+use crate::kit::{AZURE, LIME, Rng, TANGERINE, VIOLET, bump, cell, frac, real};
 use crate::paint::{Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::rest::LULL;
@@ -24,6 +28,13 @@ pub(super) const RECIPE: Recipe = Recipe {
 };
 
 const CHERRY: Rgb = Rgb(236.0, 52.0, 74.0);
+/// The yo-yos in the pocket, in the order they come out.
+const POCKET: [Rgb; 5] = [CHERRY, AZURE, LIME, TANGERINE, VIOLET];
+/// The throws a string is good for, give or take half, and the seconds and the cells a yo-yo
+/// that has snapped it rolls away.
+const STRING: f64 = 600.0;
+const AWAY: f64 = 1.5;
+const ROLL: usize = 8;
 const COTTON: Rgb = Rgb(228.0, 222.0, 204.0);
 /// The spinning yo-yo by the quadrant it faces.
 const SPINNING: [char; 4] = ['◐', '◓', '◑', '◒'];
@@ -37,6 +48,10 @@ const LANDING: f64 = 30.0;
 const TUG: f64 = 1.5;
 /// Quanta between rocks of the baby.
 const LULLABY: u64 = 900;
+/// The lullabies to a walk of the dog, its seconds, and the cells it goes.
+const KENNEL: u64 = 4;
+const WALK: f64 = 2.8;
+const LEASH: f64 = 5.0;
 /// The spin of a yo-yo dozing at the string's end between bouts, in radians a second: a quarter
 /// turn each lull.
 const DOZE: f64 = TAU / 4.0 / LULL;
@@ -56,6 +71,10 @@ enum Throw {
     Rock,
     /// Climbing back to the hand.
     Up,
+    /// Rolling away past the end of the line, its string snapped.
+    Away,
+    /// Rolling out along the ground past the end of the line, and back.
+    Walk,
 }
 
 struct YoYo {
@@ -69,11 +88,24 @@ struct YoYo {
     /// Lullabies so far, and whether one is owed.
     lullabies: u64,
     rock: bool,
+    /// The strings' own draws, the throws left in this one, and the strings snapped so far.
+    luck: Rng,
+    wear: f64,
+    snapped: usize,
+}
+
+/// The throws a fresh string is good for.
+fn string(luck: &mut Rng) -> f64 {
+    STRING * (0.5 + luck.unit())
 }
 
 impl YoYo {
     fn new(seed: u64) -> Self {
+        let mut luck = Rng::new(!seed);
         Self {
+            wear: string(&mut luck),
+            luck,
+            snapped: 0,
             rng: Rng::new(seed),
             throw: Throw::Hand { hold: 0.5 },
             since: 0.0,
@@ -95,7 +127,14 @@ impl YoYo {
             Throw::Up => n - reach * (1.0 - (1.0 - self.since / UP).powi(2)),
             Throw::Rock => n / 2.0 + 1.6 * (TAU * 1.1 * self.since).sin(),
             Throw::Bottom | Throw::Sleep => n,
+            Throw::Away => n + real(ROLL) * self.since / AWAY,
+            Throw::Walk => n + LEASH * (TAU / 2.0 * self.since / WALK).sin(),
         }
+    }
+
+    /// The color of the yo-yo in play.
+    fn livery(&self) -> Rgb {
+        POCKET[self.snapped % POCKET.len()]
     }
 
     /// The spinning yo-yo as seen: the quadrant its angle faces, so that a fast spin strobes and a
@@ -138,26 +177,41 @@ impl Shader for YoYo {
             Throw::Sleep => busy || (!idle && self.spin < TUG),
             Throw::Rock => idle || self.since >= ROCK,
             Throw::Up => self.since >= UP,
+            Throw::Away => self.since >= AWAY,
+            Throw::Walk => idle || self.since >= WALK,
         };
         if !done {
             return;
         }
         self.throw = match self.throw {
-            Throw::Hand { .. } => Throw::Down,
+            Throw::Hand { .. } => {
+                self.wear -= f64::from(u8::from(busy));
+                Throw::Down
+            }
             Throw::Down => {
                 self.spin = if idle { DOZE } else { LANDING };
-                if busy {
-                    if mem::take(&mut self.rock) {
-                        Throw::Rock
-                    } else {
+                if busy && self.wear < 0.0 {
+                    Throw::Away
+                } else if busy {
+                    if !mem::take(&mut self.rock) {
                         Throw::Bottom
+                    } else if self.lullabies.is_multiple_of(KENNEL) {
+                        Throw::Walk
+                    } else {
+                        Throw::Rock
                     }
                 } else {
                     Throw::Sleep
                 }
             }
             Throw::Bottom if idle => Throw::Sleep,
-            Throw::Bottom | Throw::Sleep | Throw::Rock => Throw::Up,
+            Throw::Bottom | Throw::Sleep | Throw::Rock | Throw::Walk => Throw::Up,
+            Throw::Away => {
+                // the next comes out of the pocket, on a fresh string
+                self.snapped += 1;
+                self.wear = string(&mut self.luck);
+                Throw::Hand { hold: 1.6 }
+            }
             Throw::Up => Throw::Hand {
                 hold: if busy {
                     0.1 + 0.7 * self.rng.unit()
@@ -174,13 +228,20 @@ impl Shader for YoYo {
         let n = real(stage.caption.len());
         let x = self.place(n);
         let at = x.round();
-        let cherry = palette.legible(CHERRY);
+        let cherry = palette.legible(self.livery());
         let cotton = palette.legible(COTTON);
         let cradle = cherry.blend(cotton, 0.3);
         let base = palette.grey(if stage.busy() { 0.68 } else { 0.5 });
         let strung = self.strung();
         let rocking = matches!(self.throw, Throw::Rock);
         let moving = matches!(self.throw, Throw::Down | Throw::Up);
+        let away = matches!(self.throw, Throw::Away);
+        // a snapped string falls slack and is wound in
+        let cotton = if away {
+            cotton.blend(base, 1.0 - self.since / AWAY)
+        } else {
+            cotton
+        };
         let middle = n / 2.0;
         canvas.letters = stage.letters(|i, _| {
             let i = real(i);
@@ -198,15 +259,35 @@ impl Shader for YoYo {
             }
         });
         let down = strung && !rocking && x >= n - 0.5;
-        canvas.tail = vec![if down {
+        let yo_yo = || {
             let glyph = if self.spin > 0.8 { self.frame() } else { '●' };
             let fade = 0.5 + 0.5 * (self.spin / 6.0).min(1.0);
             Ink::of(glyph)
                 .fg(cherry.blend(palette.grey(0.3), fade))
                 .bold(true)
+        };
+        canvas.tail = if away {
+            (0..ROLL)
+                .map(|k| {
+                    if k == cell(x - n) {
+                        yo_yo()
+                    } else {
+                        Ink::of(' ')
+                    }
+                })
+                .collect()
+        } else if matches!(self.throw, Throw::Walk) {
+            // the dog on its leash
+            (0..=cell(LEASH))
+                .map(|k| match k.cmp(&cell(x - n)) {
+                    Ordering::Less => Ink::of('_').fg(cotton),
+                    Ordering::Equal => yo_yo(),
+                    Ordering::Greater => Ink::of(' '),
+                })
+                .collect()
         } else {
-            Ink::of(' ')
-        }];
+            vec![if down { yo_yo() } else { Ink::of(' ') }]
+        };
         canvas.mark = vec![if strung {
             Ink::of('◦').fg(cotton)
         } else {
@@ -216,6 +297,6 @@ impl Shader for YoYo {
 
     fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
         let spinning = self.strung() && self.spin > 0.8;
-        Ink::of(if spinning { self.frame() } else { '●' }).fg(palette.legible(CHERRY))
+        Ink::of(if spinning { self.frame() } else { '●' }).fg(palette.legible(self.livery()))
     }
 }
