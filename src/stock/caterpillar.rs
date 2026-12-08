@@ -3,6 +3,10 @@
 //! until a monarch breaks out and fans the caption with its wings, and when that bout ends it lays
 //! an egg, which the next bout hatches. Between bouts the leaf stirs, the egg pulses and the
 //! chrysalis glints.
+//!
+//! Every fourth monarch is of the generation that migrates. It lays no egg when its bout ends:
+//! it flies off down the line and away, the leaf stands empty, and some seconds into the next
+//! bout it comes back the way it went, to live that bout too and lay its egg at the end of it.
 
 use std::f64::consts::TAU;
 
@@ -36,6 +40,11 @@ const LONGEST: usize = 7;
 const RIPENING: f64 = 650.0;
 /// Gusts the butterfly keeps travelling at once.
 const GUSTS: usize = 6;
+/// The monarchs to a migration, the seconds its flight takes down the line, and the seconds of
+/// the next bout before the migrant is back in sight.
+const MIGRATION: u32 = 4;
+const FLIGHT: f64 = 2.4;
+const WINTER: f64 = 3.0;
 
 /// The creature's life, which the end of each bout advances.
 enum Life {
@@ -59,11 +68,16 @@ enum Life {
         gusts: [f64; GUSTS],
         next: usize,
     },
+    /// Migrating: `gone` seconds since it took off, and `back` seconds into the bout that brings
+    /// it home.
+    Away { gone: f64, back: f64 },
 }
 
 struct Caterpillar {
     seed: i64,
     life: Life,
+    /// Monarchs that have broken out.
+    brood: u32,
 }
 
 impl Caterpillar {
@@ -71,6 +85,7 @@ impl Caterpillar {
         Self {
             seed: seed.cast_signed(),
             life: Life::Egg,
+            brood: 0,
         }
     }
 }
@@ -154,6 +169,7 @@ impl Shader for Caterpillar {
                     *ripe += f64::from(stage.fresh()) / RIPENING;
                 }
                 if *ripe >= 1.0 && busy {
+                    self.brood += 1;
                     self.life = Life::Imago {
                         eclosed: stage.t,
                         flap: 0.0,
@@ -180,14 +196,36 @@ impl Shader for Caterpillar {
                     *next = (*next + 1) % GUSTS;
                 }
             }
+            Life::Away { gone, back } => {
+                *gone += TICK_SECS;
+                if live {
+                    *back += TICK_SECS;
+                }
+                if *back > WINTER + FLIGHT {
+                    self.life = Life::Imago {
+                        eclosed: f64::NEG_INFINITY,
+                        flap: 0.0,
+                        gusts: [f64::NEG_INFINITY; GUSTS],
+                        next: 0,
+                    };
+                }
+            }
         }
     }
 
     fn idle(&mut self, _stage: &Stage) {
         match self.life {
             Life::Larva { .. } => self.life = Life::Pupa { ripe: 0.0 },
+            Life::Imago { eclosed, .. }
+                if eclosed.is_finite() && self.brood.is_multiple_of(MIGRATION) =>
+            {
+                self.life = Life::Away {
+                    gone: 0.0,
+                    back: 0.0,
+                };
+            }
             Life::Imago { .. } => self.life = Life::Egg,
-            Life::Egg | Life::Pupa { .. } => {}
+            Life::Egg | Life::Pupa { .. } | Life::Away { .. } => {}
         }
     }
 
@@ -277,6 +315,31 @@ impl Shader for Caterpillar {
                     Ink::of(right).fg(monarch).bold(true),
                 ];
             }
+            Life::Away { gone, back } => {
+                // out along the line and off its end, and back the same way
+                let n = real(stage.caption.len());
+                let out = if back > WINTER {
+                    1.0 - (back - WINTER) / FLIGHT
+                } else {
+                    gone / FLIGHT
+                };
+                let at = (n + 3.0) * out.min(1.0) - 1.0;
+                let wings = if open(7.0 * (gone + back)) {
+                    ['ʚ', 'ɞ']
+                } else {
+                    ['ɛ', 'ɜ']
+                };
+                let wing = |i: usize| {
+                    (0..2)
+                        .find(|&k| whole(at.max(0.0)) + k == i && at > -0.5)
+                        .map(|k| Ink::of(wings[k]).fg(monarch).bold(true))
+                };
+                canvas.letters = stage.letters(|i, _| wing(i).unwrap_or(Ink::default().fg(base)));
+                canvas.tail = (0..2)
+                    .map(|k| wing(stage.caption.len() + k).unwrap_or(Ink::of(' ')))
+                    .collect();
+                canvas.mark = vec![leaf, Ink::of(' ')];
+            }
         }
     }
 
@@ -286,6 +349,7 @@ impl Shader for Caterpillar {
             Life::Larva { .. } => ('•', LARVA),
             Life::Pupa { .. } => ('•', JADE),
             Life::Imago { flap, .. } => ('•', if open(flap) { GILT } else { MONARCH }),
+            Life::Away { .. } => ('·', LEAF),
         };
         Ink::of(glyph).fg(palette.legible(tone))
     }
