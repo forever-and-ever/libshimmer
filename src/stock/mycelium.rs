@@ -3,6 +3,11 @@
 //! buds a new tip into it, and a tip that meets young strand fuses with it. The work feeds the
 //! network: pulses of nutrient run along it from wherever they are taken up, and it grows and ages
 //! faster. Old strand dies back, and the gap is foraged again.
+//!
+//! A network fed well through a bout fruits once the feeding stops: a mushroom comes up in a gap
+//! between the words, and stands until the work resumes and carries its spores off. Fed several
+//! times as well, it fruits at both its edges instead, which is all a line can show of a fairy
+//! ring.
 
 use super::FABLE;
 use crate::Spell;
@@ -34,6 +39,48 @@ const AGES: [Rgb; 4] = [
     Rgb(204.0, 160.0, 88.0),
     Rgb(110.0, 84.0, 60.0),
 ];
+/// Quanta in a bout that feed the network enough to fruit after it, and enough to fruit a ring.
+const FLUSH: f64 = 18_000.0;
+const RING: f64 = 90_000.0;
+/// Seconds of rest's slow time after the bout at which a mushroom pins, lifts its stipe and opens
+/// its cap, and the seconds its spores hang in the air once work resumes.
+const PIN: f64 = 1.0;
+const LIFT: f64 = 2.5;
+const OPEN: f64 = 4.0;
+const SPORES: f64 = 1.6;
+const STIPE: Rgb = Rgb(236.0, 226.0, 204.0);
+const CAP: Rgb = Rgb(226.0, 78.0, 58.0);
+
+/// The mushrooms a bout has raised.
+struct Flush {
+    ring: bool,
+    /// The gap a lone mushroom stands in; without one it stands past the caption.
+    gap: Option<usize>,
+    /// Seconds since the bout ended, and seconds since the next began.
+    age: f64,
+    spent: f64,
+}
+
+impl Flush {
+    /// One of the mushrooms, once it shows.
+    fn fruit(&self, palette: Palette) -> Option<Ink> {
+        let pale = palette.legible(STIPE);
+        if self.spent > 0.0 {
+            let spores = if 2.0 * self.spent < SPORES {
+                '∵'
+            } else {
+                '·'
+            };
+            return (self.age >= OPEN).then(|| Ink::of(spores).fg(pale));
+        }
+        match self.age {
+            age if age < PIN => None,
+            age if age < LIFT => Some(Ink::of('.').fg(pale)),
+            age if age < OPEN => Some(Ink::of('ı').fg(pale)),
+            _ => Some(Ink::of('♠').fg(palette.legible(CAP)).bold(true)),
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Strand {
@@ -54,6 +101,10 @@ struct Mycelium {
     pulses: Vec<Runner>,
     /// Quanta toward the next pulse.
     fed: f64,
+    /// The mushrooms' own draws, the quanta fed this bout, and the mushrooms the last one raised.
+    luck: Rng,
+    feast: f64,
+    flush: Option<Flush>,
 }
 
 impl Mycelium {
@@ -64,7 +115,18 @@ impl Mycelium {
             tips: Vec::new(),
             pulses: Vec::new(),
             fed: 0.0,
+            luck: Rng::new(!seed),
+            feast: 0.0,
+            flush: None,
         }
+    }
+
+    /// One of a ring's mushrooms, once it shows.
+    fn ring(&self, palette: Palette) -> Option<Ink> {
+        self.flush
+            .as_ref()
+            .filter(|flush| flush.ring)
+            .and_then(|flush| flush.fruit(palette))
     }
 
     fn sprout(&mut self) -> Strand {
@@ -153,6 +215,24 @@ impl Shader for Mycelium {
         if self.tips.len() < TIPS && self.rng.chance(1.2 * TICK_SECS * vigor) {
             self.bud();
         }
+        self.feast += f64::from(stage.fresh());
+        if let Some(flush) = &mut self.flush {
+            if stage.busy() || flush.spent > 0.0 {
+                flush.spent += TICK_SECS;
+            } else {
+                flush.age += TICK_SECS;
+            }
+            if flush.spent > SPORES {
+                self.flush = None;
+                // the spores land, and some on bare ground
+                for _ in 0..3 {
+                    let at = self.luck.below(n);
+                    if self.strands[at].is_none() {
+                        self.strands[at] = Some(self.sprout());
+                    }
+                }
+            }
+        }
         self.fed += f64::from(stage.fresh());
         if self.fed >= FEED {
             self.fed = 0.0;
@@ -172,6 +252,29 @@ impl Shader for Mycelium {
         });
     }
 
+    fn idle(&mut self, stage: &Stage) {
+        let feast = std::mem::take(&mut self.feast);
+        if feast < FLUSH {
+            return;
+        }
+        // a mushroom comes up where a strand runs under a gap
+        let gaps: Vec<usize> = stage
+            .caption
+            .iter()
+            .enumerate()
+            .filter(|&(i, letter)| {
+                letter.trim().is_empty() && self.strands.get(i).is_some_and(Option::is_some)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        self.flush = Some(Flush {
+            ring: feast >= RING,
+            gap: (!gaps.is_empty()).then(|| gaps[self.luck.below(gaps.len())]),
+            age: 0.0,
+            spent: 0.0,
+        });
+    }
+
     fn status(&self, stage: &Stage, palette: Palette, canvas: &mut Canvas) {
         let near = |runners: &[Runner], i: usize, width: f64| {
             runners
@@ -180,8 +283,22 @@ impl Shader for Mycelium {
                 .fold(0.0, f64::max)
         };
         let hot = palette.legible(WHITE);
-        canvas.letters = stage.letters(|i, _| {
-            let Some(Strand { age, span }) = self.strands.get(i).copied().flatten() else {
+        let lone = self
+            .flush
+            .as_ref()
+            .filter(|flush| !flush.ring)
+            .and_then(|flush| Some((flush.gap, flush.fruit(palette)?)));
+        canvas.letters = stage.letters(|i, letter| {
+            let strand = self.strands.get(i).copied().flatten();
+            if let Some((Some(gap), fruit)) = lone
+                && gap == i
+                && letter.trim().is_empty()
+            {
+                return strand.map_or(fruit, |Strand { age, span }| {
+                    fruit.underline(ramp(&AGES, age / span).blend(palette.bg, 0.85))
+                });
+            }
+            let Some(Strand { age, span }) = strand else {
                 return Ink::default().fg(palette.grey(0.42));
             };
             let strand = ramp(&AGES, age / span);
@@ -195,9 +312,19 @@ impl Shader for Mycelium {
                 .underline(WHITE.blend(strand.blend(palette.bg, 0.85), tip.max(0.7 * pulse)))
         });
         canvas.mark = vec![self.bullet(stage, palette)];
+        let beyond = match lone {
+            Some((None, fruit)) => Some(fruit),
+            _ => self.ring(palette),
+        };
+        canvas.tail = beyond
+            .map(|fruit| vec![Ink::default(), fruit])
+            .unwrap_or_default();
     }
 
     fn bullet(&self, _stage: &Stage, palette: Palette) -> Ink {
+        if let Some(fruit) = self.ring(palette) {
+            return fruit;
+        }
         let grown = self.strands.iter().flatten().count();
         let lush = 10 * grown >= 7 * self.strands.len().max(1);
         Ink::of(if lush { '♣' } else { '∴' }).fg(palette.legible(AGES[if lush { 1 } else { 2 }]))
