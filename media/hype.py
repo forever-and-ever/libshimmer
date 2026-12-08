@@ -51,13 +51,15 @@ LEADING = 0.12
 #: px: the least stage about the card, the card about its text, the card's corners and its rim.
 EDGE, PAD, RADIUS, RIM = 56, 60, 36, 3
 #: px: the stage kept beneath the card, and the type of the credit set on it.
-FOOT, CREDIT = 104, 30
+FOOT, CREDIT = 104, 38
 #: px a glyph's glow reaches.
 REACH = 128
 #: The terminal's default colors.
 FG, BG = (208, 208, 208), (14, 14, 17)
 STAGE, BORDER, TURN = (6, 6, 8), (40, 40, 48), (22, 22, 28)
-SOFT, MUTED, FAINT, DIM = (150, 150, 160), (118, 118, 128), (84, 84, 94), (111, 111, 113)
+SOFT, MUTED, FAINT = (150, 150, 160), (118, 118, 128), (84, 84, 94)
+#: The host's own text on the status row: halfway from the foreground to the background.
+DIM = (111, 111, 113)
 #: What a mark in braces makes of its text: a color, and whether it is bold.
 MARKS: dict[str, tuple[Rgb, bool]] = {"*": (MUTED, True), "+": ((86, 150, 98), False), "-": ((156, 64, 64), False)}
 MARKED = re.compile(r"\{([*+-])([^}]*)\}")
@@ -261,8 +263,8 @@ class Card:
             write(draw, self.press, left + PAD, y, runs(line))
         credit = Press(CREDIT)
         plug = "cargo add libshimmer"
-        write(draw, credit, left + RADIUS // 2, bottom + 26, [(f"libshimmer \u00b7 {self.recipe}", FAINT, False)])
-        write(draw, credit, right - RADIUS // 2 - len(plug) * credit.cw, bottom + 26, [(plug, FAINT, False)])
+        write(draw, credit, left + RADIUS // 2, bottom + 24, [(f"libshimmer \u00b7 {self.recipe}", MUTED, False)])
+        write(draw, credit, right - RADIUS // 2 - len(plug) * credit.cw, bottom + 24, [(plug, MUTED, False)])
         return ground
 
     def row(self, paint: Paint, suffix: str) -> Image.Image:
