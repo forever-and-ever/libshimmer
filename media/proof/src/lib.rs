@@ -120,6 +120,29 @@ impl Reenactment {
             },
         )
     }
+
+    /// What it paints on a terminal of `palette`, on the wire: the spell, the intensity as a
+    /// little-endian f64, and the row.
+    #[must_use]
+    pub fn painted(&self, palette: Palette) -> Vec<u8> {
+        let mut painted = vec![self.spell as u8];
+        painted.extend(self.level.to_le_bytes());
+        painted.extend(wire(&self.row(palette)));
+        painted
+    }
+}
+
+/// A terminal of these default colors, each 0xRRGGBB.
+#[must_use]
+pub fn ground(fg: u32, bg: u32) -> Palette {
+    let rgb = |color: u32| {
+        let [_, r, g, b] = color.to_be_bytes();
+        Rgb::new(r, g, b)
+    };
+    Palette {
+        fg: rgb(fg),
+        bg: rgb(bg),
+    }
 }
 
 /// `script` with every `N*(…)` written out N times.
@@ -155,8 +178,7 @@ pub fn octant(symbol: &str) -> Option<u8> {
 }
 
 /// A row on the wire: the backdrop's length and colors, then the cells' count and each cell.
-#[must_use]
-pub fn wire(row: &Row) -> Vec<u8> {
+fn wire(row: &Row) -> Vec<u8> {
     let mut wire = vec![row.backdrop().len() as u8];
     wire.extend(row.backdrop().iter().flat_map(|color| color.bytes()));
     let at = wire.len();
@@ -196,7 +218,7 @@ pub fn wire(row: &Row) -> Vec<u8> {
 mod side {
     use std::cell::RefCell;
 
-    use super::{Palette, Reenactment, Rgb};
+    use super::Reenactment;
 
     const INBOX: usize = 8192;
 
@@ -274,22 +296,12 @@ mod side {
         on(slot, |reenactment| reenactment.tick)
     }
 
-    /// Paints `slot` on a terminal of these default colors, each 0xRRGGBB. The wire then holds the
-    /// spell, the intensity as a little-endian f64, and the row; the wire's length.
+    /// Paints `slot` on a terminal of these default colors, each 0xRRGGBB, onto the wire; the
+    /// wire's length.
     #[unsafe(no_mangle)]
     extern "C" fn paint(slot: u32, fg: u32, bg: u32) -> u32 {
-        let rgb = |color: u32| {
-            let [_, r, g, b] = color.to_be_bytes();
-            Rgb::new(r, g, b)
-        };
         let painted = on(slot, |reenactment| {
-            let mut wire = vec![reenactment.spell as u8];
-            wire.extend(reenactment.level.to_le_bytes());
-            wire.extend(super::wire(&reenactment.row(Palette {
-                fg: rgb(fg),
-                bg: rgb(bg),
-            })));
-            wire
+            reenactment.painted(super::ground(fg, bg))
         });
         with(|side| {
             side.wire = painted;

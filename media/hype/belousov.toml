@@ -1,0 +1,41 @@
+# A pipeline that will not settle, and a reaction that was held impossible until someone looked.
+recipe = "Belousov"
+
+# Brisk work: waves leave the dish and cross the caption. At 17.7 s a spark sends a front each way.
+[[scene]]
+seed = 1
+script = "c=Waiting_for_CI_to_settle b:60"
+start = 14.4
+span = 6.72
+elapsed = 47
+transcript = """
+0.0 › CI keeps going red, blue, red. make it settle
+0.0
+1.6 • {*Ran} ci history
+1.6   └ red blue red blue red blue
+"""
+
+# A torrent: the waves quicken, and sparks strike at 39.2 s and 42.5 s.
+[[scene]]
+seed = 1
+script = "c=Waiting_for_CI_to_settle b:10 b4:60"
+start = 38.4
+span = 5.76
+elapsed = 1140
+transcript = """
+0.7 • {*Ran} ci retry --jobs 16
+0.7   └ red blue red blue red blue red blue
+"""
+
+# The host waits and the reaction creeps; then it rests, and the red leaves the letters.
+[[scene]]
+seed = 1
+script = "c=Waiting_for_CI_to_settle b:10 w:7 i:20"
+start = 8.6
+span = 12.48
+pace = 2
+elapsed = 8040
+transcript = """
+1.2 • {*Asked} #infra who owns the reactor
+4.8 • It will settle when the budget runs out.
+"""

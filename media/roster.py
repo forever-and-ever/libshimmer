@@ -12,15 +12,15 @@ usage: media/roster.py                       render roster.webp and record its f
 
 Rendering needs ffmpeg with libwebp and the JetBrains Mono NL font; checking needs only cargo.
 """
-import functools, hashlib, json, math, subprocess, sys
+import hashlib, json, math, subprocess, sys
 from pathlib import Path
 
-from fontTools.ttLib import TTFont
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+
+from press import Press
 
 HERE = Path(__file__).resolve().parent
 WEBP, FINGERPRINT = HERE / 'roster.webp', HERE / 'roster.sha256'
-FAMILY = 'JetBrains Mono NL'
 SIZE = 32                     # font px; the reel is drawn at twice its display size
 COLUMNS, ITEM_CELLS = 3, 22   # columns of the wall, cells each item keeps
 FADE_CELLS = 6                # cells over which a clipped backdrop fades out
@@ -50,52 +50,12 @@ def rgb(hexcode, default):
     return default if hexcode == '-' else tuple(int(hexcode[i:i + 2], 16) for i in (0, 2, 4))
 
 
-@functools.cache
-def faces():
-    """The primary regular and bold files, as fontconfig finds them."""
-    found = []
-    for style in ('Regular', 'Bold'):
-        path = subprocess.run(['fc-match', '-f', '%{file}', f'{FAMILY}:style={style}'], capture_output=True, text=True, check=True).stdout
-        if 'JetBrainsMono' not in Path(path).name:
-            raise SystemExit(f'roster.py: install {FAMILY}; fontconfig offers {path}')
-        found.append(path)
-    return tuple(found)
-
-
-@functools.cache
-def face(path, index=0):
-    return ImageFont.truetype(path, SIZE, index=index)
-
-
-@functools.cache
-def coverage(path, index=0):
-    return set(TTFont(path, fontNumber=index, lazy=True)['cmap'].getBestCmap())
-
-
-@functools.cache
-def font_for(sym, heavy):
-    """The font a terminal draws sym in: the primary face when it has every code point, else the
-    first face fontconfig falls back to that does. Never a face that would draw a missing glyph."""
-    primary = faces()[heavy]
-    if all(ord(c) in coverage(primary) for c in sym):
-        return face(primary)
-    family = FAMILY + (':bold' if heavy else '')
-    charset = ' '.join(f'{ord(c):x}' for c in sym)
-    found = subprocess.run(['fc-match', '-s', '-f', '%{file}\t%{index}\n', f'{family}:charset={charset}'], capture_output=True, text=True).stdout
-    for line in found.splitlines():
-        path, _, index = line.partition('\t')
-        if path.endswith(('.ttf', '.otf', '.ttc')) and all(ord(c) in coverage(path, int(index or 0)) for c in sym):
-            return face(path, int(index or 0))
-    raise SystemExit(f'roster.py: no installed font draws {sym!r}')
-
-
 class Wall:
     """The roster on a card: columns of recipes, each painting its own name."""
 
     def __init__(self, head):
-        regular = face(faces()[0])
-        self.ascent, descent = regular.getmetrics()
-        self.cw, self.ch = round(regular.getlength('M')), self.ascent + descent
+        self.press = Press(SIZE)
+        self.cw, self.ch = self.press.cw, self.press.ch
         self.gap = round(self.ch * 0.62)
         self.octants = head['octants']
         self.rows = math.ceil(len(head['names']) / COLUMNS)
@@ -110,36 +70,6 @@ class Wall:
         col, row = divmod(i, self.rows)
         return PAD + col * (ITEM_CELLS * self.cw + GUTTER), PAD + row * (self.ch + self.gap)
 
-    def block(self, draw, ch, x, y, fg, bg):
-        """Draws block elements and octants on the cell grid, as terminals do natively. False if ch is not one."""
-        cw, height = self.cw, self.ch
-        if ch in self.octants:
-            bits = self.octants[ch]
-            for py in range(4):
-                for px in range(2):
-                    if bits >> (2 * py + px) & 1:
-                        x0, x1 = x + round(px * cw / 2), x + round((px + 1) * cw / 2)
-                        y0, y1 = y + round(py * height / 4), y + round((py + 1) * height / 4)
-                        draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=fg)
-            return True
-        o = ord(ch)
-        if 0x2581 <= o <= 0x2588:   # lower eighths
-            h = round(height * (o - 0x2580) / 8)
-            draw.rectangle([x, y + height - h, x + cw - 1, y + height - 1], fill=fg)
-        elif 0x2589 <= o <= 0x258F:   # left eighths
-            w = round(cw * (0x2590 - o) / 8)
-            draw.rectangle([x, y, x + w - 1, y + height - 1], fill=fg)
-        elif o == 0x2594:   # upper eighth
-            draw.rectangle([x, y, x + cw - 1, y + round(height / 8) - 1], fill=fg)
-        elif o == 0x2595:   # right eighth
-            draw.rectangle([x + cw - round(cw / 8), y, x + cw - 1, y + height - 1], fill=fg)
-        elif 0x2591 <= o <= 0x2593:   # shades
-            a = (o - 0x2590) / 4
-            draw.rectangle([x, y, x + cw - 1, y + height - 1], fill=tuple(round(f * a + b * (1 - a)) for f, b in zip(fg, bg)))
-        else:
-            return False
-        return True
-
     def frame(self, frame):
         img = Image.new('RGB', (self.width, self.height), BG)
         draw = ImageDraw.Draw(img)
@@ -150,13 +80,12 @@ class Wall:
                 fgc, bgc = rgb(fg, FG), rgb(bg, BG)
                 if bgc != BG:
                     draw.rectangle([x, y, x + self.cw - 1, y + self.ch - 1], fill=bgc)
-                if sym and sym != ' ' and not self.block(draw, sym[0], x, y, fgc, bgc):
-                    font = font_for(sym, heavy)
-                    w = font.getlength(sym)
-                    draw.text((x + (self.cw * max(1, round(w / self.cw)) - w) / 2, y + self.ascent), sym, font=font, fill=fgc, anchor='ls')
+                if sym[0] in self.octants:
+                    self.press.octant(draw, x, y, self.octants[sym[0]], fgc)
+                elif sym != ' ':
+                    self.press.glyph(draw, x, y, sym, fgc, bgc, bool(heavy))
                 if under != '-':
-                    uy = y + self.ascent + max(2, round(SIZE * 0.1))
-                    draw.rectangle([x, uy, x + self.cw - 1, uy + max(1, round(SIZE / 16)) - 1], fill=rgb(under, FG))
+                    self.press.underline(draw, x, y, rgb(under, FG))
             # A backdrop clipped at the item's edge fades out rather than stopping.
             fx = x0 + (ITEM_CELLS - FADE_CELLS) * self.cw
             box = (fx, y, fx + FADE_CELLS * self.cw, y + self.ch)
