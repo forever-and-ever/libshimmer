@@ -1,0 +1,21 @@
+# The proof sheet's engine: this checkout's shimmers, scripted, as wasm for ../proofs.py and as a
+# native probe.
+[package]
+name = "proof"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Not a member of libshimmer's workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+libshimmer = { path = "../.." }
+
+[profile.release]
+lto = true
+panic = "abort"
+strip = true

@@ -1,0 +1,380 @@
+slug = "eggs"
+title = "easter eggs and milestones"
+description = "Rare moments proposed for libshimmer's stock shimmers, each reenacted by the real crate compiled to wasm: the status line plays the seconds around the moment, after the work that leads to it."
+where = "branch eggs · the real crate, compiled to wasm"
+
+[[group]]
+name = "Relay"
+note = "A relay register walks the bus."
+
+[[group.proof]]
+recipe = "Relay"
+name = "The first bug"
+kind = "egg"
+seed = 3
+script = "c=Thinking_hard b4:60"
+start = 37.0
+span = 16.0
+what = "A relay fails to close: a moth is on the contact. The register stalls and the bus goes dark until the moth is lifted off and taped into the log."
+when = "Only under a torrent, with all three runners on the bus: each closing relay risks it at 1 in 1,500, about once in six minutes of torrent."
+
+[[group.proof]]
+recipe = "Relay"
+name = "Full period"
+kind = "milestone"
+seed = 1
+script = "c=Thinking_hard b:36"
+start = 28.5
+span = 5.0
+what = "All three lamps light gold: the register has walked every one of its 255 states and is back where it began."
+when = "Every 255 shifts, which is 3,060 quanta: half a minute of brisk work."
+
+[[group]]
+name = "Descent"
+note = "A marble rolls down a shifting loss."
+
+[[group.proof]]
+recipe = "Descent"
+name = "Divergence"
+kind = "egg"
+seed = 4
+script = "c=Minimizing_the_loss b4:160"
+start = 138.0
+span = 14.0
+what = "The learning rate was too high for too long. Each step overshoots farther than the last, the loss curve climbs off its scale and reads NaN, and training starts over on fresh ground."
+when = "Two to six minutes of unbroken torrent; easing off lets the strain drain away in seconds."
+
+[[group.proof]]
+recipe = "Descent"
+name = "Grokking"
+kind = "egg"
+seed = 11
+script = "c=Minimizing_the_loss b:330"
+start = 303.0
+span = 16.0
+what = "The loss the marble had long wandered on falls off a cliff: the whole landscape drops into the green, and wins its height back over the next minute."
+when = "Four to twelve minutes of stable work in one bout: never a torrent, which strains toward divergence instead. Resting starts the grind over."
+
+[[group]]
+name = "Mycelium"
+note = "Hyphae thread beneath the letters."
+
+[[group.proof]]
+recipe = "Mycelium"
+name = "After the rain"
+kind = "egg"
+seed = 1
+script = "c=Feeding_the_network b:200 i:26 b:5"
+start = 198.0
+span = 32.0
+what = "The feeding stops and the network fruits: a mushroom pins, lifts and opens in a gap between the words, and stands until work resumes and carries its spores off."
+when = "The bout that just ended fed 18,000 quanta: three minutes of brisk work."
+
+[[group.proof]]
+recipe = "Mycelium"
+name = "Fairy ring"
+kind = "egg"
+seed = 1
+script = "c=Feeding_the_network b4:400 i:26 b:5"
+start = 398.0
+span = 32.0
+what = "A network fed this well fruits at both its edges at once: all a line can show of a ring."
+when = "The bout that just ended fed 90,000 quanta: fifteen minutes of brisk work, or six of torrent."
+
+[[group]]
+name = "Backtrack"
+note = "A solver guesses, fails, retreats."
+
+[[group.proof]]
+recipe = "Backtrack"
+name = "The barren formula"
+kind = "egg"
+seed = 2
+script = "c=Solving_constraints b:45"
+start = 29.0
+span = 12.0
+what = "A formula with no answer. The solver tries every way, the trail empties, and the formula goes dark under ⊬."
+when = "One formula in 24 is posed blind, with no answer hidden in it, and most of those have none. Every other formula is built to be satisfiable, so until now this ending was painted but could never be reached."
+
+[[group.proof]]
+recipe = "Backtrack"
+name = "No wrong turns"
+kind = "milestone"
+seed = 2
+script = "c=Solving_constraints b:30"
+start = 21.0
+span = 7.0
+what = "The formula washes gold instead of green: the solver never once had to retreat."
+when = "Every guess must hold by luck: about one formula in a dozen at this caption's length, rarer on longer ones."
+
+[[group]]
+name = "Supernova"
+note = "A star grows with output, then blows."
+
+[[group.proof]]
+recipe = "Supernova"
+name = "Type Ia"
+kind = "egg"
+seed = 1
+script = "c=Burning_through_it b0.3:10.2 w:3 b4:8"
+start = 8.0
+span = 9.0
+what = "A white dwarf takes on matter faster than it can bear, detonates white across the caption, and leaves nothing: no pulsar, no hole, an empty mark until the next star condenses."
+when = "A mild star has just died a white dwarf, and before the next star outshines it the work arrives at over 144 quanta a second: the Chandrasekhar limit, 1.44, in this shimmer's units of heat."
+
+[[group.proof]]
+recipe = "Supernova"
+name = "Hawking evaporation"
+kind = "egg"
+seed = 1
+script = "c=Burning_through_it b4:7.5 w:160"
+start = 147.0
+span = 14.0
+what = "A black hole left alone shrinks, whitens as it shrinks, and goes with a pop. The letters it had dragged dark come back."
+when = "A black hole stands as the remnant for 150 seconds of shimmer time with no new star: two and a half minutes of waiting, or ten of rest."
+
+[[group.proof]]
+recipe = "Supernova"
+name = "Spin-down"
+kind = "milestone"
+seed = 1
+script = "c=Burning_through_it b4:2.4 w:200"
+start = 180.0
+span = 10.0
+what = "An old pulsar: its beam sweeps at a third of the pace it was born with."
+when = "Always, slowly: a pulsar's turn doubles in its first ninety seconds and keeps lengthening for as long as it stands."
+
+[[group]]
+name = "Moth"
+note = "A moth and its shadow circle a lamp."
+
+[[group.proof]]
+recipe = "Moth"
+name = "The bulb blows"
+kind = "egg"
+seed = 4
+script = "c=Circling_the_lamp 23*(b:1 i:1) b:24"
+start = 44.0
+span = 22.0
+what = "A white surge at switch-on, then the dark. The moth has nothing to circle and wanders the unlit caption, until the bulb is changed and it comes back to the light."
+when = "A bulb is rated for twenty to sixty switch-ons, and goes at the one past its last: a bout starting after a rest. Flicking work on and off spends them fastest; this one was rated for 23."
+
+[[group]]
+name = "Dandelion"
+note = "Work sets the seeds adrift."
+
+[[group.proof]]
+recipe = "Dandelion"
+name = "The wish"
+kind = "egg"
+seed = 1
+script = "c=Making_a_wish b4:22"
+start = 6.0
+span = 14.0
+what = "The clock is blown bare in one breath, and its last seed rises alone, slowly, and gold."
+when = "All 48 seeds of a full clock leave within twelve seconds: 2,400 quanta at 200 a second or better, from the first seed to the last."
+
+[[group]]
+name = "Koi"
+note = "An old koi glides under the words."
+
+[[group.proof]]
+recipe = "Koi"
+name = "The Dragon Gate"
+kind = "egg"
+seed = 4
+script = "c=Swimming_upstream b4:260"
+start = 209.0
+span = 44.0
+what = "The koi that climbs the falls becomes a dragon: it turns long and gold, rain comes down on the pond, and it leaves for the sky. In a while a young koi of another variety comes in from the bank."
+when = "Three to nine minutes of unbroken torrent, which is the falls; easing off lets the climb slip away in seconds."
+
+[[group.proof]]
+recipe = "Koi"
+name = "The heron"
+kind = "egg"
+seed = 4
+script = "c=Swimming_upstream b:12 w:100"
+start = 84.0
+span = 22.0
+what = "A shadow crosses the water. The koi leaves the bank, darts under a pad and lies low until it has passed."
+when = "Every 75 seconds of one unbroken wait, the heron comes by three times in five."
+
+[[group.proof]]
+recipe = "Koi"
+name = "Jumbo"
+kind = "milestone"
+seed = 3
+script = "c=Swimming_upstream b:2710"
+start = 2700.0
+span = 10.0
+what = "The same koi, forty-five minutes of feeding later: it hatched at eight cells and is now twelve, as long as a koi gets."
+when = "Every pellet taken adds a two-hundredth of a cell, to a most of twelve: some 800 pellets from the fish's first length."
+
+[[group]]
+name = "Gridlock"
+note = "Phantom jams crawl back up the road."
+
+[[group.proof]]
+recipe = "Gridlock"
+name = "The ambulance"
+kind = "egg"
+seed = 4
+script = "c=Stuck_in_traffic b4:90"
+start = 66.0
+span = 13.0
+what = "Red and blue strobes come through the jam from one end of the line to the other."
+when = "The road has been jammed for 50 to 150 seconds, the cars making under 55% of their top speed: that takes a torrent, and easing off lets the count slip away."
+
+[[group]]
+name = "Forge"
+note = "Output stokes a forge."
+
+[[group.proof]]
+recipe = "Forge"
+name = "Burnt steel"
+kind = "egg"
+seed = 1
+script = "c=Hammering_it_out b4:80"
+start = 61.0
+span = 12.0
+what = "Steel left at a white heat burns. Its carbon goes up in a fountain of sparks, what is left lies grey and crumbling on the anvil, and a fresh billet goes into the fire cold."
+when = "The workpiece has stood past white heat for a minute: work at over 200 quanta a second, without letting up."
+
+[[group.proof]]
+recipe = "Forge"
+name = "The dagger"
+kind = "milestone"
+seed = 1
+script = "c=Hammering_it_out b:256"
+start = 247.0
+span = 7.0
+what = "The twenty-fifth ingot is drawn out into a blade: the mark is a dagger, and the light runs down the steel."
+when = "Every 25,000 quanta, on top of the ingot every 1,000 that 1.2.1 already strikes."
+
+[[group]]
+name = "Yo-yo"
+note = "Work throws it; waiting, it sleeps."
+
+[[group.proof]]
+recipe = "Yo-yo"
+name = "Walk the dog"
+kind = "milestone"
+seed = 3
+script = "c=Working b:42"
+start = 34.5
+span = 7.0
+what = "The yo-yo lands, rolls out along the ground past the end of the line on its leash of string, and comes back."
+when = "Every fourth lullaby: each 3,600 quanta, in place of rocking the baby."
+
+[[group.proof]]
+recipe = "Yo-yo"
+name = "The string snaps"
+kind = "egg"
+seed = 4
+script = "c=Working b:612"
+start = 597.0
+span = 10.0
+what = "The string gives at the bottom of a throw and the yo-yo rolls away. The slack is wound in, and another yo-yo comes out of the pocket: a blue one, for the rest of this string's life."
+when = "A string is good for 300 to 900 throws, some six to eighteen minutes of work; this one gave at its 353rd."
+
+[[group]]
+name = "Popcorn"
+note = "Kernels pop: a few, then all at once."
+
+[[group.proof]]
+recipe = "Popcorn"
+name = "Over the brim"
+kind = "egg"
+seed = 1
+script = "c=Popping_a_whole_batch_of_corn b4:30"
+start = 17.0
+span = 8.0
+what = "Nearly the whole batch pops inside a third of a second, faster than the pan can hold, and popcorn lands outside it."
+when = "A batch of unusually alike kernels, a full pan and a torrent under it: about one batch in four at intensity 4 on a caption this long, never at a brisk pace."
+
+[[group]]
+name = "Critter"
+note = "A small face reacts to the output."
+
+[[group.proof]]
+recipe = "Critter"
+name = "Dizzy"
+kind = "egg"
+seed = 1
+script = "c=Spinning_up b4:45 b:12"
+start = 42.0
+span = 11.0
+what = "The torrent stops and the critter's eyes keep going round."
+when = "Forty seconds of unbroken torrent, and then the moment it eases or ends."
+
+[[group.proof]]
+recipe = "Critter"
+name = "Hiccups"
+kind = "egg"
+seed = 1
+script = "c=Stop_and_go 6*(b:1.5 w:1.5) b:14"
+start = 7.0
+span = 13.0
+what = "Hic. Every second and a half, for nine seconds, asleep or awake."
+when = "The work starts and stops more than five times within a dozen seconds or so."
+
+[[group]]
+name = "Orrery"
+note = "Planets wheel and align."
+
+[[group.proof]]
+recipe = "Orrery"
+name = "The comet"
+kind = "egg"
+seed = 8
+script = "c=Turning_the_crank b:130"
+start = 108.0
+span = 14.0
+what = "A comet falls in from past the end of the caption, rounds the sun at the mark and goes back out. Its tail always points away from the sun: it trails on the way in and leads on the way out."
+when = "Once every 900 seconds of the clockwork's own time: about six and a half minutes of brisk work, an hour and a half of rest."
+
+[[group]]
+name = "Caterpillar"
+note = "An inchworm loops along, then a monarch."
+
+[[group.proof]]
+recipe = "Caterpillar"
+name = "The migration"
+kind = "egg"
+seed = 1
+script = "c=Chewing_through_it 7*(b:8 i:3) b:8 i:14 b:14 i:4"
+start = 82.0
+span = 29.0
+what = "The fourth monarch lays no egg. When its bout ends it flies off down the line and away; the leaf stands empty through the rest, and a few seconds into the next bout it comes back the way it went, to live that bout too."
+when = "Every fourth monarch, which is every eighth bout: monarchs take four generations to the year, and the fourth is the one that flies to Mexico and back."
+
+[[group]]
+name = "Frost"
+note = "Frost creeps in; work thaws it."
+
+[[group.proof]]
+recipe = "Frost"
+name = "The true crystal"
+kind = "egg"
+seed = 1
+script = "c=Waiting_in_the_cold b:3 w:140"
+start = 128.0
+span = 8.0
+what = "The mark, which only ever shows broken flakes, grows one true six-armed crystal, turning in the light."
+when = "The whole caption has stayed frozen through for 120 seconds of shimmer time: two minutes of waiting, or eight of rest."
+
+[[group]]
+name = "Already in 1.2.1"
+note = "For comparison: a rare moment the released crate already has."
+
+[[group.proof]]
+recipe = "Yo-yo"
+name = "Rock the baby"
+kind = "milestone"
+seed = 3
+script = "c=Working b:20"
+start = 7.0
+span = 8.0
+what = "The yo-yo stops mid-caption and swings in a cradle of string."
+when = "Every 900 quanta: nine seconds of brisk work."

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>libshimmer · /*TITLE*/</title>
+<meta name="description" content="/*DESCRIPTION*/">
+<meta name="project" content="libshimmer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/draught/draught.css">
+<style>
+.stage > .rule-head { margin: 14px 0 2px; font-size: 13px; }
+.stage > .rule-head + p { max-width: 96ch; margin: 2px 0 0; color: var(--muted); }
+.sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); gap: 24px 30px; margin: 12px 0 30px; }
+.proof h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 3px; font-size: 16px; font-weight: inherit; }
+.proof h3 > .lbl { margin-left: auto; }
+.proof p { max-width: 68ch; margin: 0 0 4px; }
+.proof .when { color: var(--muted); }
+.proof canvas { display: block; margin: 7px 0 5px; border: 1px solid var(--edge); }
+.proof .foot { display: flex; align-items: center; gap: 8px; }
+.proof .readout { min-width: 148px; }
+</style>
+</head>
+<body>
+<header class="bezel">
+  <span class="mark">libshimmer</span>
+  <span class="where">/*TITLE*/<span> · /*WHERE*/</span></span>
+</header>
+<div class="annunciator bad" id="fault" hidden>Fault <span></span></div>
+<div class="deck">
+  <span class="lbl">Terminal</span>
+  <div class="keys" id="ground">
+    <button class="key" value="dark">Dark</button>
+    <button class="key" value="light">Light</button>
+  </div>
+  <button class="key switch" id="run" title="Each moment plays while it is on screen, then starts over">Run</button>
+</div>
+<main class="stage" id="stage"></main>
+<script type="application/octet-stream" id="wasm">/*WASM*/</script>
+<script>
+'use strict';
+const SHEET = /*SHEET*/null;
+const COLS = 46, LEAD = 1, TICK = 32, REST = 40;
+const GROUNDS = { dark: { fg: 0xd0d0d0, bg: 0x0e0e11 }, light: { fg: 0x26262b, bg: 0xfbfaf6 } };
+const SPELLS = ['resting', 'busy', 'waiting'];
+const $ = id => document.getElementById(id);
+const utf8 = new TextDecoder(), toUtf8 = new TextEncoder();
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const ticks = seconds => Math.round(seconds * 1000 / TICK);
+
+const view = Object.assign({ ground: 'dark', run: 1 }, Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
+// for stills: the moments to show, by a word of their names, and the frames to lay each out in
+const only = view.only ? view.only.toLowerCase().split(',') : null, stills = Number(view.stills) || 0;
+for (const key of ['only', 'stills']) delete view[key];
+view.run = Number(view.run) || 0;
+
+function fault(error) {
+  $('fault').hidden = false;
+  $('fault').querySelector('span').textContent = String(error);
+}
+window.addEventListener('error', event => fault(event.message));
+window.addEventListener('unhandledrejection', event => fault(event.reason));
+
+// The cell in device pixels: every edge is snapped, so slabs meet without seams.
+const dpr = window.devicePixelRatio || 1;
+const size = Math.round(16 * dpr);
+const font = `${size}px "JetBrains Mono NL", "JetBrains Mono", "DejaVu Sans Mono", monospace`;
+const probe = document.createElement('canvas').getContext('2d');
+probe.font = font;
+const cw = Math.ceil(probe.measureText('M').width), ch = Math.round(1.4 * size), baseline = Math.round(1.02 * size);
+
+function slab(ctx, col, x0, y0, x1, y1) {
+  const left = Math.round((col + x0) * cw), top = Math.round(y0 * ch);
+  ctx.fillRect(left, top, Math.round((col + x1) * cw) - left, Math.round(y1 * ch) - top);
+}
+
+function glyph(ctx, col, symbol, bold) {
+  const code = symbol.codePointAt(0);
+  if (code >= 0x2581 && code <= 0x2588) return slab(ctx, col, 0, 1 - (code - 0x2580) / 8, 1, 1);
+  if (code >= 0x2589 && code <= 0x258f) return slab(ctx, col, 0, 0, (0x2590 - code) / 8, 1);
+  if (code === 0x2501) return slab(ctx, col, 0, 0.44, 1, 0.56);
+  ctx.font = (bold ? '700 ' : '400 ') + font;
+  ctx.fillText(symbol, (col + 0.5) * cw, baseline, cw);
+}
+
+/// The paint on the wire: the spell, the intensity, the backdrop, the cells.
+function decode(wire) {
+  let at = 9;
+  const rgb = () => { at += 3; return `rgb(${wire[at - 3]},${wire[at - 2]},${wire[at - 1]})`; };
+  const cell = () => {
+    const octant = wire[at++];
+    let symbol = '', pixels = 0;
+    if (octant) pixels = wire[at++];
+    else {
+      const length = wire[at++];
+      symbol = utf8.decode(wire.slice(at, at + length));
+      at += length;
+    }
+    const flags = wire[at++], fg = rgb(), bg = rgb(), underline = rgb();
+    return { octant, pixels, symbol, bold: flags & 1, fg: flags & 2 ? fg : null, bg: flags & 4 ? bg : null, underline: flags & 8 ? underline : null };
+  };
+  const spell = wire[0], level = new DataView(wire.buffer, wire.byteOffset + 1, 8).getFloat64(0, true);
+  const backdrop = Array.from({ length: wire[at++] }, rgb);
+  return { spell, level, backdrop, cells: Array.from({ length: wire[at++] }, cell) };
+}
+
+function draw(ctx, cell, col, ground) {
+  if (cell.bg) {
+    ctx.fillStyle = cell.bg;
+    slab(ctx, col, 0, 0, 1, 1);
+  }
+  ctx.fillStyle = cell.fg ?? hex(ground.fg);
+  if (cell.octant) {
+    for (let bit = 0; bit < 8; bit++) {
+      const x = (bit & 1) / 2, y = (bit >> 1) / 4;
+      if (cell.pixels >> bit & 1) slab(ctx, col, x, y, x + 0.5, y + 0.25);
+    }
+  } else if (cell.symbol.trim()) glyph(ctx, col, cell.symbol, cell.bold);
+  if (cell.underline) {
+    ctx.fillStyle = cell.underline;
+    slab(ctx, col, 0, 0.88, 1, 0.94);
+  }
+}
+
+let x;
+// A call may grow the memory and so detach its buffer: every view is taken after the call it reads.
+const bytes = (at, length) => new Uint8Array(x.memory.buffer, at, length);
+const wire = length => bytes(x.wire(), length);
+
+/// Paints the proof's shimmer as it stands, and returns what drives it.
+function paint(proof, ctx) {
+  const ground = GROUNDS[view.ground], { spell, level, backdrop, cells } = decode(wire(x.paint(proof.slot, ground.fg, ground.bg)));
+  ctx.fillStyle = hex(ground.bg);
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  backdrop.forEach((color, k) => {
+    ctx.fillStyle = color;
+    slab(ctx, LEAD + k, 0, 0, 1, 1);
+  });
+  cells.forEach((cell, k) => draw(ctx, cell, LEAD + k, ground));
+  return { spell, level };
+}
+
+const clock = tick => {
+  const seconds = Math.floor(tick * TICK / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+function show(proof) {
+  const { spell, level } = paint(proof, proof.ctx);
+  proof.readout.textContent = `${clock(x.tick(proof.slot))} · ${SPELLS[spell]}${spell === 1 ? ' ' + level.toFixed(level < 1 ? 2 : 1) : ''}`;
+}
+
+function canvas() {
+  const el = document.createElement('canvas');
+  el.width = COLS * cw;
+  el.height = ch;
+  el.style.width = el.width / dpr + 'px';
+  el.style.height = el.height / dpr + 'px';
+  const ctx = el.getContext('2d');
+  ctx.textAlign = 'center';
+  return ctx;
+}
+
+const proofs = [];
+
+function build() {
+  const watch = new IntersectionObserver(entries => {
+    for (const entry of entries) entry.target.proof.seen = entry.isIntersecting;
+  });
+  for (const group of SHEET.groups) {
+    const staged = group.proofs.filter(spec => !only || only.some(word => `${spec.recipe} ${spec.name}`.toLowerCase().includes(word)));
+    if (!staged.length) continue;
+    $('stage').insertAdjacentHTML('beforeend', `<h2 class="rule-head">${group.name}</h2><p>${group.note}</p><div class="sheet"></div>`);
+    for (const spec of staged) {
+      const slot = proofs.length, recipe = toUtf8.encode(spec.recipe), script = toUtf8.encode(spec.script);
+      const inbox = bytes(x.inbox(), recipe.length + script.length);
+      inbox.set(recipe);
+      inbox.set(script, recipe.length);
+      const span = x.stage(slot, recipe.length, spec.seed, script.length);
+      if (span < 0) throw new Error(`${spec.recipe}, ${spec.name}: ${utf8.decode(wire(-span).slice())}`);
+      const section = document.createElement('section');
+      section.className = 'proof';
+      section.innerHTML = `<h3>${spec.name} <span class="tape">${spec.kind}</span><span class="lbl">${spec.recipe}</span></h3><p>${spec.what}</p><p class="when">${spec.when}</p>`;
+      const proof = { slot, from: ticks(spec.start), to: Math.min(ticks(spec.start + spec.span), span), rest: 0, seen: false };
+      if (stills) {
+        for (let k = 0; k < stills; k++) {
+          x.seek(slot, Math.round(proof.from + (proof.to - proof.from) * k / (stills - 1)));
+          const ctx = canvas();
+          section.append(ctx.canvas);
+          paint(proof, ctx);
+        }
+      } else {
+        proof.ctx = canvas();
+        section.append(proof.ctx.canvas);
+        section.insertAdjacentHTML('beforeend', '<div class="foot"><span class="readout"></span><button class="key">Replay</button></div>');
+        proof.readout = section.querySelector('.readout');
+        section.querySelector('button').addEventListener('click', () => { x.seek(slot, proof.from); proof.rest = 0; show(proof); });
+        x.seek(slot, proof.from);
+        show(proof);
+        section.proof = proof;
+        watch.observe(section);
+        proofs.push(proof);
+      }
+      $('stage').lastChild.append(section);
+    }
+  }
+}
+
+/// One tick of every moment on screen: it plays to its end, rests there, and starts over.
+function tick() {
+  for (const proof of proofs) {
+    if (!proof.seen) continue;
+    if (x.tick(proof.slot) < proof.to) x.step(proof.slot);
+    else if (++proof.rest > REST) {
+      x.seek(proof.slot, proof.from);
+      proof.rest = 0;
+    }
+  }
+}
+
+function reflect() {
+  for (const key of $('ground').children) key.setAttribute('aria-pressed', key.value === view.ground);
+  $('run').classList.toggle('on', Boolean(view.run));
+  history.replaceState(null, '', '#' + new URLSearchParams(view));
+}
+
+async function main() {
+  const wasm = Uint8Array.from(atob($('wasm').textContent.trim()), c => c.charCodeAt(0));
+  x = (await WebAssembly.instantiate(wasm, {})).instance.exports;
+  await document.fonts.load(font, '●ж');
+  build();
+  $('ground').addEventListener('click', event => {
+    const key = event.target.closest('button');
+    if (key) { view.ground = key.value; reflect(); }
+  });
+  $('run').addEventListener('click', () => { view.run = Number(!view.run); reflect(); });
+  reflect();
+  let last = performance.now(), owed = TICK;
+  const frame = now => {
+    owed = view.run ? Math.min(owed + now - last, 4 * TICK) : 0;
+    last = now;
+    for (; owed >= TICK; owed -= TICK) tick();
+    for (const proof of proofs) if (proof.seen) show(proof);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+main();
+</script>
+</body>
+</html>
