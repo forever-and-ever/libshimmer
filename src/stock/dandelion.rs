@@ -2,6 +2,9 @@
 //! caption on a gusty wind, lifting each letter they pass to white, and rise out of sight just past
 //! the timer, a mote glinting now and then as a seed tumbles. A bare stalk flowers again, and every
 //! plant flowers between bouts; at rest, a breeze now and then lifts a stray seed from the new head.
+//!
+//! A full clock blown bare in one breath grants a wish: its last seed rises alone, slowly, and
+//! gold.
 
 use std::f64::consts::TAU;
 
@@ -31,6 +34,8 @@ const CLOCKS: [char; 5] = ['·', '*', '✷', '✹', '✺'];
 /// Seeds to a full head, and the quanta that free each.
 const HEAD: usize = 48;
 const FARE: u32 = 50;
+/// The seconds a breath lasts: a full clock stripped within them grants a wish.
+const BREATH: f64 = 12.0;
 /// Seeds aloft at once.
 const DRIFTERS: usize = 12;
 /// Columns before the caption, the head's and a space's, and columns past it through which a seed
@@ -50,13 +55,16 @@ struct Seed {
     x: f64,
     v: f64,
     spin: f64,
+    /// Whether it carries a wish.
+    wish: bool,
 }
 
 /// The plant's head.
 #[derive(Clone, Copy)]
 enum Head {
-    /// A clock of `left` seeds, `owed` quanta toward freeing the next.
-    Clock { left: usize, owed: u32 },
+    /// A clock of `left` seeds, `owed` quanta toward freeing the next, its first seed `blown`
+    /// seconds gone.
+    Clock { left: usize, owed: u32, blown: f64 },
     /// A bare stalk, `since` seconds bare.
     Bare { since: f64 },
     /// A flower whose `bloom` falls from 1, when it opens, to 0, when it seeds a full clock.
@@ -71,15 +79,19 @@ struct Dandelion {
     seeds: [Option<Seed>; DRIFTERS],
 }
 
+/// A full clock.
+const FULL: Head = Head::Clock {
+    left: HEAD,
+    owed: 0,
+    blown: 0.0,
+};
+
 impl Dandelion {
     fn new(seed: u64) -> Self {
         Self {
             seed: seed.cast_signed(),
             rng: Rng::new(seed),
-            head: Head::Clock {
-                left: HEAD,
-                owed: 0,
-            },
+            head: FULL,
             wind: 1.0,
             seeds: [None; DRIFTERS],
         }
@@ -92,18 +104,31 @@ impl Dandelion {
                 x: 0.5 + self.rng.unit(),
                 v,
                 spin: TAU * self.rng.unit(),
+                wish: false,
             });
         }
+    }
+
+    /// Frees the seed that carries a wish: it rises whether or not one more may.
+    fn grant(&mut self) {
+        let slot = self.seeds.iter().position(Option::is_none).unwrap_or(0);
+        self.seeds[slot] = Some(Seed {
+            x: 0.5,
+            v: 0.4,
+            spin: 0.0,
+            wish: true,
+        });
     }
 
     fn aloft(&self) -> impl Iterator<Item = &Seed> {
         self.seeds.iter().flatten()
     }
 
-    /// How far the seeds lift the cell at `column` to white: by the nearest, flickering as it
-    /// tumbles.
-    fn lift(&self, column: f64) -> f64 {
+    /// How far the seeds lift the cell at `column` to white, or those that carry a `wish` to
+    /// gold: by the nearest, flickering as it tumbles.
+    fn lift(&self, column: f64, wish: bool) -> f64 {
         self.aloft()
+            .filter(|seed| seed.wish == wish)
             .map(|seed| bump(column - seed.x, 1.3) * (0.75 + 0.25 * seed.spin.sin()))
             .fold(0.0, f64::max)
     }
@@ -153,7 +178,14 @@ impl Shader for Dandelion {
             });
         }
         self.head = match self.head {
-            Head::Clock { mut left, mut owed } => {
+            Head::Clock {
+                mut left,
+                mut owed,
+                mut blown,
+            } => {
+                if left < HEAD {
+                    blown += TICK_SECS;
+                }
                 owed += stage.fresh();
                 while owed >= FARE && left > 0 {
                     owed -= FARE;
@@ -166,9 +198,12 @@ impl Shader for Dandelion {
                     self.loose(v);
                 }
                 if left == 0 {
+                    if blown <= BREATH {
+                        self.grant();
+                    }
                     Head::Bare { since: 0.0 }
                 } else {
-                    Head::Clock { left, owed }
+                    Head::Clock { left, owed, blown }
                 }
             }
             Head::Bare { since } if since + TICK_SECS > BARE => Head::Flower { bloom: 1.0 },
@@ -180,10 +215,7 @@ impl Shader for Dandelion {
                 if bloom > 0.0 {
                     Head::Flower { bloom }
                 } else {
-                    Head::Clock {
-                        left: HEAD,
-                        owed: 0,
-                    }
+                    FULL
                 }
             }
         };
@@ -201,10 +233,13 @@ impl Shader for Dandelion {
         let base = palette.grey(if stage.busy() { 0.7 } else { 0.5 });
         canvas.mark = vec![self.head(palette)];
         let mut column = LEAD;
+        let gold = palette.legible(BLOOM);
         canvas.letters = stage.letters(|_, letter| {
-            let lift = self.lift(column);
+            let (lift, gilt) = (self.lift(column, false), self.lift(column, true));
             column += real(letter.width());
-            Ink::default().fg(white.blend(base, lift)).bold(lift > 0.6)
+            Ink::default()
+                .fg(gold.blend(white.blend(base, lift), gilt))
+                .bold(lift.max(gilt) > 0.6)
         });
         // past the caption the seeds float on as faint motes in the backdrop: only a seed that
         // catches the light as it tumbles shows there, fading as it rises out of sight
