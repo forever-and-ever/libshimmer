@@ -5,6 +5,11 @@
 //! front crossing the caption, and leaves a pulsar sweeping its beam; the fiercest leaves a black
 //! hole, which drags the nearest letters dark. The next star condenses from what the work brings
 //! then. While the host waits the star cools and twinkles.
+//!
+//! A remnant has a story of its own. A torrent that falls on a white dwarf before the next star
+//! has outshone it carries it past the Chandrasekhar limit: it detonates, as bright as any such
+//! detonation ever is, and leaves nothing. A pulsar spins down as it ages. And a black hole left
+//! alone long enough evaporates: it shrinks, whitens, and goes with a pop.
 
 use std::f64::consts::TAU;
 
@@ -53,6 +58,17 @@ const LINGER: f64 = 2.2;
 /// Seconds a pulsar takes to turn, and letters a second its beam sweeps.
 const SPIN: f64 = 0.6;
 const BEAM: f64 = 40.0;
+/// Seconds in which an aging pulsar's turn doubles.
+const SPINDOWN: f64 = 90.0;
+/// Hundreds of quanta a second past which matter falling on a white dwarf detonates it.
+const CHANDRASEKHAR: f64 = 1.44;
+/// Seconds nothing condenses where a white dwarf detonated.
+const VOID: f64 = 2.5;
+/// Seconds a black hole lasts alone, the last of them in which it visibly shrinks, and the seconds
+/// its end flashes.
+const HAWKING: f64 = 150.0;
+const SHRIVEL: f64 = 6.0;
+const POP: f64 = 0.3;
 
 /// What a star leaves.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,6 +76,8 @@ enum Fate {
     Dwarf,
     Pulsar,
     Hole,
+    /// Nothing: a white dwarf detonated, a standard candle.
+    Candle,
 }
 
 impl Fate {
@@ -68,6 +86,7 @@ impl Fate {
         match self {
             Fate::Dwarf => SHRINK,
             Fate::Pulsar | Fate::Hole => width / FRONT,
+            Fate::Candle => width / FRONT + VOID,
         }
     }
 }
@@ -101,6 +120,11 @@ struct Supernova {
 /// The color of a star at `heat`.
 fn hue(heat: f64) -> Rgb {
     ramp(&STELLAR, heat / HOTTEST)
+}
+
+/// The turns a pulsar has made `since` seconds after its birth, each slower than the last.
+fn turns(since: f64) -> f64 {
+    SPINDOWN / SPIN * (1.0 + since / SPINDOWN).ln()
 }
 
 impl Supernova {
@@ -156,6 +180,17 @@ impl Shader for Supernova {
             .death
             .is_some_and(|death| stage.t - death.at < death.fate.blast(width));
         if !busy || dying {
+            return;
+        }
+        let dwarf =
+            self.burnt < PROTOSTAR && self.death.is_some_and(|death| death.fate == Fate::Dwarf);
+        if dwarf && stage.flow(/*window*/ 2.0 * TICK_SECS) > 100.0 * CHANDRASEKHAR {
+            self.death = Some(Death {
+                at: stage.t,
+                fate: Fate::Candle,
+                heat: HOTTEST / 2.0,
+            });
+            (self.burnt, self.tempered) = (0.0, 0.0);
             return;
         }
         let burn = f64::from(stage.fresh()) / (self.fuel * (0.5 + self.heat));
@@ -221,7 +256,7 @@ impl Shader for Supernova {
                         .bg(WHITE.blend(palette.bg, /*alpha*/ 0.3))
                         .bold(true),
                     Fate::Pulsar if since < fate.blast(width) => Ink::of('✺').fg(SUN).bold(true),
-                    Fate::Pulsar => Ink::of(if frac(since / SPIN) < 0.5 {
+                    Fate::Pulsar => Ink::of(if frac(turns(since)) < 0.5 {
                         '•'
                     } else {
                         '·'
@@ -229,9 +264,18 @@ impl Shader for Supernova {
                     .fg(CYAN)
                     .bold(true),
                     Fate::Hole if since < fate.blast(width) => Ink::of('✺').fg(VIOLET).bold(true),
-                    Fate::Hole => Ink::of('●')
-                        .fg(palette.bg)
-                        .bg(VIOLET.blend(palette.bg, /*alpha*/ 0.7)),
+                    Fate::Hole => match (HAWKING - since) / SHRIVEL {
+                        left if left > 1.0 => Ink::of('●')
+                            .fg(palette.bg)
+                            .bg(VIOLET.blend(palette.bg, /*alpha*/ 0.7)),
+                        // the smaller the hole, the hotter it shines
+                        left if left > 0.0 => Ink::of(['·', '•', '●'][(3.0 * left) as usize])
+                            .fg(VIOLET.blend(WHITE, left)),
+                        left if left > -POP / SHRIVEL => Ink::of('✧').fg(WHITE).bold(true),
+                        _ => Ink::of(' '),
+                    },
+                    Fate::Candle if since < width / FRONT => Ink::of('✺').fg(WHITE).bold(true),
+                    Fate::Candle => Ink::of(' '),
                 }
             }
         }];
@@ -260,7 +304,12 @@ impl Shader for Supernova {
             if behind < 0.0 {
                 return Ink::default().fg(last).bold(true);
             }
-            let front = if fate == Fate::Hole { VIOLET } else { ICE }.blend(WHITE, 0.5);
+            let front = match fate {
+                Fate::Hole => VIOLET,
+                Fate::Candle => SUN,
+                _ => ICE,
+            }
+            .blend(WHITE, 0.5);
             let glow = (1.0 - behind / FADE).max(0.0);
             let mut fg = front.blend(star.blend(unlit, level), glow);
             let held = if remnant.is_some() {
@@ -268,21 +317,30 @@ impl Shader for Supernova {
             } else {
                 0.0
             };
-            if fate == Fate::Pulsar {
-                // the beam sweeps past once a turn
-                let beam = (-i / 10.0).exp()
-                    * bump(i - BEAM * SPIN * frac(since / SPIN), /*width*/ 2.5);
-                fg = CYAN.blend(fg, 0.5 * held * beam);
-            } else {
-                // the hole drags the nearest letters dark
-                let drag = VIOLET.blend(palette.bg, /*alpha*/ 0.35);
-                fg = drag.blend(fg, 0.6 * held * (-i / 3.5).exp());
+            match fate {
+                Fate::Pulsar => {
+                    // the beam sweeps past once a turn
+                    let beam = (-i / 10.0).exp()
+                        * bump(i - BEAM * SPIN * frac(turns(since)), /*width*/ 2.5);
+                    fg = CYAN.blend(fg, 0.5 * held * beam);
+                }
+                Fate::Hole => {
+                    // the hole drags the nearest letters dark, the less the less is left of it
+                    let drag = VIOLET.blend(palette.bg, /*alpha*/ 0.35);
+                    let pull = held * smooth(0.0, SHRIVEL, HAWKING - since);
+                    fg = drag.blend(fg, 0.6 * pull * (-i / 3.5).exp());
+                }
+                Fate::Dwarf | Fate::Candle => {}
             }
             let ink = Ink::default().fg(fg).bold(behind < 0.3 || level > 0.75);
-            if fate == Fate::Hole && behind < 1.6 {
-                ink.bg(VIOLET.blend(palette.bg, 0.25 * (1.0 - behind / 1.6)))
-            } else {
-                ink
+            match fate {
+                Fate::Hole if behind < 1.6 => {
+                    ink.bg(VIOLET.blend(palette.bg, 0.25 * (1.0 - behind / 1.6)))
+                }
+                Fate::Candle if behind < 0.8 => {
+                    ink.bg(WHITE.blend(palette.bg, 0.3 * (1.0 - behind / 0.8)))
+                }
+                _ => ink,
             }
         });
     }
