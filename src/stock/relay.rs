@@ -131,6 +131,7 @@ impl Shader for Relay {
         // a stalled register leaves its bus all but dark
         let power = if self.moth.is_some() { 0.3 } else { 1.0 };
         let moth = Ink::of('ж').fg(palette.legible(MOTH));
+        let (hot, cool) = (palette.legible(WHITE), palette.legible(ICE));
         canvas.letters = stage.letters(|i, _| {
             let mut ink = Ink::default().fg(grey);
             if self.moth.is_some() && i == head {
@@ -157,10 +158,10 @@ impl Shader for Relay {
                     == 1;
                 let lit = present > 0.5;
                 if i == at {
-                    ink = ink.fg(WHITE.blend(grey, present)).bold(ink.bold || lit);
+                    ink = ink.fg(hot.blend(grey, present)).bold(ink.bold || lit);
                     shade = if arc { SUN } else { AZURE }.blend(shade, 0.42 * present);
                 } else if i.abs_diff(at) <= BUS_HALF_WIDTH && bit {
-                    ink = ink.fg(ICE.blend(grey, present)).bold(ink.bold || lit);
+                    ink = ink.fg(cool.blend(grey, present)).bold(ink.bold || lit);
                     shade = AZURE.blend(shade, 0.13 * present);
                 }
                 if (i + 1) % width == at {
