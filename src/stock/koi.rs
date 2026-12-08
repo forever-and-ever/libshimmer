@@ -3,7 +3,14 @@
 //! water. Lily pads float over it, so it slides beneath them and out the far side. In a wait it
 //! comes to the bank and mouths at the surface; between bouts the lily closes and the koi sleeps
 //! in the deep with its head under a pad. The seed breeds the fish: its variety, its length and
-//! where its blots fall.
+//! where its blots fall. Every pellet it takes makes it a little longer, until after some hundreds
+//! it is a jumbo.
+//!
+//! A koi that swims up the falls at the Dragon Gate becomes a dragon, and a torrent is the falls:
+//! held for minutes without a break, it turns the koi long and gold, rain comes down on the pond,
+//! and the dragon leaves it for the sky; in a while a young koi comes in from the bank. A long
+//! wait has its own visitor: a heron's shadow crosses the water, and the koi darts under a pad
+//! until it has passed.
 
 use std::array::from_fn;
 use std::f64::consts::{PI, TAU};
@@ -30,7 +37,7 @@ const REACH: usize = 8;
 const POND: usize = 26;
 /// Samples of the koi's path kept per cell swum, and as many as the longest koi trails.
 const GRAIN: usize = 6;
-const PATH: usize = 10 * GRAIN + 1;
+const PATH: usize = 16 * GRAIN + 1;
 /// The radius of the koi's turn, in cells.
 const TURN: f64 = 0.9;
 const PADS: usize = 5;
@@ -51,6 +58,25 @@ const HI: Rgb = Rgb(228.0, 62.0, 34.0);
 const SUMI: Rgb = Rgb(26.0, 26.0, 32.0);
 const KI: Rgb = Rgb(246.0, 200.0, 60.0);
 const AI: Rgb = Rgb(96.0, 128.0, 170.0);
+/// The cells a pellet adds to the koi's length, and the length of a jumbo.
+const MORSEL: f64 = 0.005;
+const JUMBO: f64 = 12.0;
+/// Quanta a second that make the falls, and the seconds, give or take half, a koi must swim
+/// against them unbroken to pass the gate.
+const FALLS: f64 = 170.0;
+const GATE: f64 = 360.0;
+/// A dragon's length in cells, the seconds its change takes, the rings a second its rain raises,
+/// and the seconds the pond stands empty behind it.
+const DRAGON: f64 = 15.0;
+const CHANGE: f64 = 3.0;
+const RAIN: f64 = 10.0;
+const EMPTY: f64 = 7.0;
+/// The seconds of a wait between a heron's chances to come by, the odds that it does, the cells
+/// its shadow spans either way, and the cells a second it crosses.
+const HERON: f64 = 75.0;
+const PROWL: f64 = 0.6;
+const SHADOW: f64 = 5.0;
+const STALK: f64 = 2.2;
 
 /// A variety of koi.
 struct Coat {
@@ -142,6 +168,25 @@ struct Koi {
     ration: f64,
     /// Captions seen when the pellets last lay in blanks.
     read: i64,
+    /// The rare visitors' own draws.
+    luck: Rng,
+    /// Seconds swum against the falls, and the seconds at which the koi passes the gate.
+    climb: f64,
+    gate: f64,
+    /// Seconds since the koi became a dragon, how far its scales have turned gold, and the seconds
+    /// since it left the pond.
+    dragon: Option<f64>,
+    gilt: f64,
+    gone: f64,
+    /// Whether the dragon has turned at the left bank for its run to the sky.
+    skyward: bool,
+    /// The middle of the heron's shadow, in cells from the left bank.
+    shadow: Option<f64>,
+}
+
+/// The seconds against the falls that the gate asks of a koi.
+fn gate(luck: &mut Rng) -> f64 {
+    GATE * (0.5 + luck.unit())
 }
 
 /// Pad `j`'s middle, in cells from the left bank, and its half-width. It sways on its stem.
@@ -175,7 +220,16 @@ impl Koi {
         let seed = seed.cast_signed();
         // asleep with its head under the first pad, its body toward open water
         let nose = pad(seed, 0, 0.0).0;
+        let mut luck = Rng::new(!seed.cast_unsigned());
         Self {
+            climb: 0.0,
+            gate: gate(&mut luck),
+            dragon: None,
+            gilt: 0.0,
+            gone: 0.0,
+            skyward: false,
+            shadow: None,
+            luck,
             seed,
             rng,
             coat,
@@ -214,14 +268,45 @@ impl Koi {
         } else {
             1.0
         };
-        self.coat
-            .blots
-            .iter()
-            .enumerate()
-            .fold(self.coat.ground, |tint, (j, &(blot, share))| {
+        let bred = self.coat.blots.iter().enumerate().fold(
+            self.coat.ground,
+            |tint, (j, &(blot, share))| {
                 let draw = noise(4.5 * along, self.seed.wrapping_add(salt(j + 1)));
                 blot.blend(tint, crown * smooth(share + 0.05, share - 0.05, draw))
-            })
+            },
+        );
+        // a dragon's scales are gold, and catch the light in bands
+        let scales = SHIRO.blend(KI, 0.3 * (0.5 + 0.5 * (TAU * 5.0 * along).sin()));
+        scales.blend(bred, self.gilt)
+    }
+
+    /// The dragon's tick: it grows, its rain falls, it turns at the left bank to run the length of
+    /// the pond, and once it has left for long enough a young koi comes in from that bank.
+    fn ascend(&mut self, since: f64, shore: f64) {
+        self.dragon = Some(since + TICK_SECS);
+        self.skyward |= self.nose < 2.0;
+        self.gilt = smooth(0.0, CHANGE, since);
+        self.length = lag(self.length, DRAGON, 1.5);
+        if self.luck.chance(RAIN * TICK_SECS) {
+            self.rings.push(Ring {
+                at: shore * self.luck.unit(),
+                age: 0.0,
+                strength: 0.9,
+            });
+        }
+        if self.at(self.length) > shore {
+            self.gone += TICK_SECS;
+        }
+        if self.gone > EMPTY {
+            let nose = -0.5;
+            self.coat = &COATS[self.luck.below(COATS.len())];
+            self.length = 6.0 + self.luck.unit();
+            (self.nose, self.heading, self.speed) = (nose, 0.0, 1.0);
+            self.path = from_fn(|j| nose - real(j) / real(GRAIN));
+            (self.slack, self.gilt, self.gone) = (0.0, 0.0, 0.0);
+            (self.dragon, self.skyward) = (None, false);
+            (self.climb, self.gate) = (0.0, gate(&mut self.luck));
+        }
     }
 
     /// Drops a pellet into a blank of open water away from the koi, if the water has room.
@@ -283,12 +368,43 @@ impl Shader for Koi {
             }
         }
 
+        match self.dragon {
+            Some(since) => self.ascend(since, shore),
+            None if stage.busy() && stage.flow(/*window*/ 0.8) > FALLS => {
+                self.climb += TICK_SECS;
+                if self.climb > self.gate {
+                    self.dragon = Some(0.0);
+                    self.pellets.clear();
+                }
+            }
+            None => self.climb = lag(self.climb, 0.0, /*tau*/ 8.0),
+        }
+        let waited = stage.spell_t / HERON;
+        if stage.spell == Spell::Wait
+            && waited.floor() > (waited - TICK_SECS / HERON).floor()
+            && self.luck.chance(PROWL)
+        {
+            self.shadow = Some(shore + SHADOW);
+        }
+        self.shadow = self
+            .shadow
+            .map(|at| at - STALK * TICK_SECS)
+            .filter(|&at| at > -SHADOW);
+        let cover = (0..PADS)
+            .map(|j| pad(self.seed, j, stage.t).0)
+            .filter(|&leaf| leaf < shore - 2.0)
+            .min_by(|a, b| (a - self.nose).abs().total_cmp(&(b - self.nose).abs()));
         let meal = self
             .pellets
             .iter()
             .map(|pellet| real(pellet.at) + 0.5)
             .min_by(|a, b| (a - self.nose).abs().total_cmp(&(b - self.nose).abs()));
         let (goal, cruise) = match (stage.spell, meal) {
+            _ if self.skyward => (shore + 2.0 * DRAGON, 4.0),
+            _ if self.dragon.is_some() => (1.0, 3.0),
+            (Spell::Busy | Spell::Wait, _) if self.shadow.is_some() => {
+                (cover.unwrap_or(self.nose), 3.6)
+            }
             (Spell::Idle, _) => (pad(self.seed, 0, stage.t).0, 1.2),
             (Spell::Wait, _) => (1.5, 2.0),
             (Spell::Busy, Some(meal)) => (meal, 2.2 + 0.5 * real(self.pellets.len())),
@@ -303,7 +419,11 @@ impl Shader for Koi {
                 (self.haunt, 1.5)
             }
         };
-        let gap = goal.clamp(1.0, shore - 1.0) - self.nose;
+        let gap = if self.skyward {
+            goal
+        } else {
+            goal.clamp(1.0, shore - 1.0)
+        } - self.nose;
         let bearing = if gap < 0.0 { PI } else { 0.0 };
         let arrived = gap.abs() < 0.5;
         // it eases up to its goal, but must keep way on to turn
@@ -329,11 +449,14 @@ impl Shader for Koi {
             self.path.rotate_right(1);
             self.path[0] = self.nose - self.slack * self.heading.cos();
         }
-        self.depth = lag(
-            self.depth,
-            if stage.spell == Spell::Idle { 1.0 } else { 0.0 },
-            1.5,
-        );
+        let depth = if stage.spell == Spell::Idle {
+            1.0
+        } else if self.shadow.is_some() {
+            0.7
+        } else {
+            0.0
+        };
+        self.depth = lag(self.depth, depth, 1.5);
 
         let taken = self
             .pellets
@@ -342,6 +465,9 @@ impl Shader for Koi {
         let gulp = if let Some(taken) = taken {
             self.pellets.swap_remove(taken);
             self.speed *= 0.5;
+            if self.dragon.is_none() {
+                self.length = (self.length + MORSEL).min(JUMBO);
+            }
             Some(1.0)
         } else if stage.spell == Spell::Wait && arrived && self.rng.chance(TICK_SECS / 2.6) {
             Some(0.5)
@@ -368,7 +494,10 @@ impl Shader for Koi {
             let x = self.at(along * self.length);
             if (0.0..real(pond)).contains(&x) {
                 let (cover, tint) = &mut flesh[cell(x)];
-                let weight = girth(along, wag) / real(2 * GRAIN);
+                // a dragon is seen in coils
+                let coil = 0.5 + 0.5 * (TAU * 3.5 * along - 4.0 * stage.t).sin();
+                let scaly = 1.0 + self.gilt * (0.8 - 0.9 * coil);
+                let weight = scaly * girth(along, wag) / real(2 * GRAIN);
                 *cover += weight;
                 *tint = self.scale(along).blend(*tint, weight / *cover);
             }
@@ -396,10 +525,24 @@ impl Shader for Koi {
                     .fold(0.0, f64::max)
                     .min(1.0);
                 let bank = (real(c + 1) / 2.0).min(real(pond - c) / 3.0).min(1.0);
-                PAD.blend(FOAM.blend(fish, (0.4 * light).min(0.6)), 0.6 * leaf)
+                // the heron's shadow leads with its bill and neck
+                let shade = self.shadow.map_or(0.0, |at| {
+                    let off = left + 0.5 - at;
+                    bump(off, 0.6 * SHADOW).max(0.6 * bump(off + 0.7 * SHADOW, 0.3 * SHADOW))
+                });
+                SUMI.blend(palette.bg, palette.bg.luma())
+                    .blend(
+                        PAD.blend(FOAM.blend(fish, (0.4 * light).min(0.6)), 0.6 * leaf),
+                        0.9 * shade,
+                    )
                     .blend(palette.bg, bank)
             })
             .collect();
+        // under the shadow the words dim with the water
+        let shade = |c: usize| {
+            self.shadow
+                .map_or(0.0, |at| 0.6 * bump(real(c) + 0.5 - at, 0.6 * SHADOW))
+        };
         let ink = |c: usize, blank: bool| {
             let ink = Ink::default().bg(cells[c]);
             match self.pellets.iter().find(|pellet| pellet.at == c) {
@@ -407,7 +550,7 @@ impl Shader for Koi {
                     glyph: Some('∘'),
                     ..ink.fg(PELLET.blend(cells[c], 1.0 - smooth(SOAK - 2.5, SOAK, pellet.age)))
                 },
-                _ => ink.fg(palette.ink_on(cells[c])),
+                _ => ink.fg(cells[c].blend(palette.ink_on(cells[c]), shade(c))),
             }
         };
         canvas.letters = stage.letters(|i, letter| ink(i, letter == " "));
