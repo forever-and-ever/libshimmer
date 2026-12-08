@@ -1,7 +1,9 @@
 //! Orrery: four brass-and-enamel planets orbit a central sun in a four-cell octant plane and
 //! project their transits across the caption ecliptic. Work drives the clockwork crank, waiting
 //! coasts into sidereal drift, and whenever the planets align in syzygy a golden corona sweeps
-//! the line.
+//! the line. The clockwork carries one thing more, on a far longer period: a comet, which falls in
+//! from past the caption's end, rounds the sun and goes back out, its tail always away from the
+//! sun, so that it trails on the way in and leads on the way out.
 
 use std::f64::consts::TAU;
 
@@ -25,6 +27,11 @@ pub(super) const RECIPE: Recipe = Recipe {
 
 const SUN_GOLD: Rgb = Rgb(255.0, 224.0, 96.0);
 const BRASS: Rgb = Rgb(178.0, 148.0, 86.0);
+const COMA: Rgb = Rgb(190.0, 232.0, 255.0);
+/// Orrery seconds between the comet's perihelia, and the orrery seconds of its fall from past
+/// the caption's end to the sun.
+const COMET: f64 = 900.0;
+const FALL: f64 = 12.0;
 
 struct Planet {
     /// Semi-major orbital radius in octant pixels (half-width of the 8-pixel plane is 3.7).
@@ -60,6 +67,9 @@ const PLANETS: [Planet; 4] = [
 struct Orrery {
     angles: [f64; PLANETS.len()],
     corona: f64,
+    /// Orrery seconds the clockwork has run, and those at which the comet next rounds the sun.
+    clock: f64,
+    perihelion: f64,
 }
 
 impl Orrery {
@@ -72,6 +82,8 @@ impl Orrery {
         Self {
             angles,
             corona: 0.0,
+            clock: 0.0,
+            perihelion: COMET * (0.25 + 0.75 * rng.unit()),
         }
     }
 }
@@ -87,6 +99,10 @@ impl Shader for Orrery {
             0.45
         };
 
+        self.clock += crank * TICK_SECS;
+        if self.clock > self.perihelion + FALL {
+            self.perihelion += COMET;
+        }
         let (mut cx, mut cy) = (0.0, 0.0);
         for (angle, planet) in self.angles.iter_mut().zip(&PLANETS) {
             *angle = (*angle + planet.speed * crank * TICK_SECS).rem_euclid(TAU);
@@ -152,6 +168,23 @@ impl Shader for Orrery {
         let total_cols: usize = stage.caption.iter().map(UnicodeWidthStr::width).sum();
         let ecliptic = real(total_cols.saturating_sub(1).max(1));
         let base = palette.grey(0.76);
+        // the comet's distance from the sun, out of 1 at the caption's end: near the sun it falls
+        // as a parabola does
+        let comet = Some((self.clock - self.perihelion).abs() / FALL)
+            .filter(|&fall| fall < 1.0)
+            .map(|fall| fall.powf(2.0 / 3.0));
+        let coma = palette.legible(COMA);
+        // how brightly the comet's head and its tail show `past` columns beyond the head: the
+        // nearer the sun, the longer the tail it blows away from it
+        let streak = |distance: f64, past: f64| {
+            let length = 2.5 + 9.0 * (1.0 - distance);
+            let tail = if past > 0.0 {
+                (-2.5 * past / length).exp() * smooth(length, 0.5 * length, past)
+            } else {
+                0.0
+            };
+            (bump(past, 0.8), tail)
+        };
         let mut col_x = 0.0;
         canvas.letters = stage.letters(|_, letter| {
             let w_cols = real(letter.width());
@@ -171,6 +204,11 @@ impl Shader for Orrery {
                     bold = front && weight > 0.62;
                     ul = (front && weight > 0.42).then_some(p_col);
                 }
+            }
+            if let Some(distance) = comet {
+                let (head, tail) = streak(distance, center - (distance * (ecliptic + 4.0) - 1.0));
+                fg = hot.blend(coma.blend(fg, 0.85 * tail), head);
+                bold |= head > 0.5;
             }
             if self.corona > 0.08 {
                 fg = hot
@@ -199,7 +237,12 @@ impl Shader for Orrery {
                 let sun_glow = glow(x - 1.5, 4.0) * 0.11;
                 let flash = self.corona * (0.14 + 0.08 * (x * 0.35 - stage.t * 5.0).sin());
                 let alpha = (if dark { sun_glow + flash } else { flash * 0.5 }) * fade;
-                haze.blend(palette.bg, alpha.clamp(0.0, 0.22))
+                let sky = haze.blend(palette.bg, alpha.clamp(0.0, 0.22));
+                // the caption begins past the mark's four cells and its blank
+                let (head, tail) = comet.map_or((0.0, 0.0), |distance| {
+                    streak(distance, x - 5.0 - (distance * (ecliptic + 4.0) - 1.0))
+                });
+                coma.blend(sky, (0.5 * head + 0.3 * tail) * fade)
             })
             .collect();
     }
