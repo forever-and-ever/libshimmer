@@ -1,0 +1,85 @@
+slug = "half-life"
+title = "half-life: a prototype"
+description = "A heavy nucleus decaying down its series in a cloud chamber, as a prototype shimmer."
+where = "branch half-life · the real crate, compiled to wasm"
+
+[[group]]
+name = "The chamber"
+note = "The mark names the nuclide. The nucleus rests in a gap of the caption; an α flies a few cells and stops, a β crosses and is gone, and both leave mist on the letters they pass. Half-lives keep their order and lose their scale: tenfold the half-life is a sixth more time on stage."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "The actinium series"
+kind = "story"
+seed = 3
+script = "c=Carrying_it_all_home b:29"
+start = 0.4
+span = 26.9
+what = "Uranium-235 decays to lead-207 in eleven steps, seven α and four β. An α takes four off the mass and knocks the nucleus back; a β leaves the mass and turns the element. The long-lived wait and the short-lived go in a blink, and their α fly farther."
+when = "Brisk work. Each of the four series runs so, one after another."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "A trickle"
+kind = "story"
+seed = 3
+script = "c=Carrying_it_all_home b0.3:120"
+start = 0.4
+span = 40.0
+what = "The same nucleus under a third of the work: the same steps, further apart."
+when = "Work at a third of brisk."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "A torrent"
+kind = "story"
+seed = 3
+script = "c=Carrying_it_all_home b4:60"
+start = 0.4
+span = 20.0
+what = "And under four times the work."
+when = "Work at intensity 4."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "Waiting, then rest"
+kind = "story"
+seed = 3
+script = "c=Carrying_it_all_home b:6 w:14 i:20"
+start = 4.0
+span = 30.0
+what = "While the host waits the chamber only hums, and decays come rarely; at rest nothing decays and the colors grey."
+when = "The host waits, then goes idle."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "A neutron kept"
+kind = "egg"
+seed = 1
+script = "c=Carrying_it_all_home b:121"
+start = 95.7
+span = 24.0
+what = "A stray neutron crosses the chamber, the letters showing through it, and the nucleus keeps it: the mass goes up by one, and two β later it is a fissile nuclide of the next series over."
+when = "In this prototype a neutron strays in every 45 to 135 seconds of brisk work; most nuclei keep it."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "Fission"
+kind = "egg"
+seed = 1
+script = "c=Carrying_it_all_home b:280"
+start = 254.0
+span = 24.0
+what = "A neutron finds a fissile nucleus and splits it. The fragments fly apart, the lighter the farther, with two or three neutrons, and each decays down its own chain; the mark names whichever changed last."
+when = "A stray neutron meets uranium-235, uranium-233 or plutonium-239."
+
+[[group.proof]]
+recipe = "Half-Life"
+name = "A pile"
+kind = "egg"
+seed = 0
+script = "c=Carrying_it_all_home b:273"
+start = 245.5
+span = 26.0
+what = "Three nuclei of uranium-235 are loaded at once, and a neutron finds one: the neutrons it frees split the others."
+when = "In this prototype, one loading of uranium-235 in eight."

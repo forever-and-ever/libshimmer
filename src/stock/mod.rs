@@ -16,6 +16,7 @@ mod forge;
 mod fortress;
 mod frost;
 mod gridlock;
+mod half_life;
 mod hi_fi;
 mod kintsugi;
 mod koi;
@@ -93,6 +94,7 @@ pub static ROSTER: &[Recipe] = &[
     koi::RECIPE,
     cataclysm::RECIPE,
     ants::RECIPE,
+    half_life::RECIPE,
 ];
 
 /// The stock recipe named `name`.
