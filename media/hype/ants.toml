@@ -1,0 +1,52 @@
+# A report of bugs nobody can find, and a colony of leafcutters walking over the report.
+recipe = "Ants"
+
+# A cold start: a scout leaves the nest at 3.3 s, reaches the plant at 9.6 s and carries a leaf
+# home, and the scent she lays calls her sisters out.
+[[scene]]
+seed = 1
+script = "c=Looking_for_bugs b:60"
+start = 2.6
+span = 11.52
+pace = 2.4
+elapsed = 4
+transcript = """
+0.0 › QA says it's crawling with bugs. can you look?
+0.0
+"""
+
+# A torrent: as many ants as the trail bears, both ways.
+[[scene]]
+seed = 1
+script = "c=Looking_for_bugs b:30 b4:120"
+start = 86.0
+span = 5.44
+elapsed = 150
+transcript = """
+1.0 • {*Ran} rg -ci bug src/
+1.0   └ 0 matches
+"""
+
+# Rain from 213.4 s to 221.3 s: the trail washes out, and the ants drop their leaves and run home.
+[[scene]]
+seed = 1
+script = "c=Looking_for_bugs b:222 i:20"
+start = 212.2
+span = 9.6
+pace = 2.4
+elapsed = 405
+transcript = """
+0.5 • {*Ran} cargo clean
+0.5   └ Removed 4122 files, 1.8GiB total
+"""
+
+# Rest, on washed ground.
+[[scene]]
+seed = 1
+script = "c=Looking_for_bugs b:222 i:20"
+start = 221.8
+span = 4.8
+pace = 1.5
+transcript = """
+0.7 • No bugs found.
+"""
