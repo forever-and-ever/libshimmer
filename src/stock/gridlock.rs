@@ -3,11 +3,12 @@
 //! reason. That is enough: light traffic flows, and past a critical density jams condense out of
 //! nothing and crawl backwards against the cars that feed them. The work is the traffic. The road
 //! is seen as a long exposure sees it: moving cars draw faint pale trails, and where they stand
-//! their brake lights pile up red.
+//! their brake lights pile up red. When the road has been jammed for long enough an ambulance comes
+//! through, strobing red and blue.
 
 use super::FABLE;
 use crate::Spell;
-use crate::kit::{CORAL, MINT, Rng, SUN, cell, frac, lag, ramp, real};
+use crate::kit::{AZURE, CORAL, MINT, Rng, SUN, cell, frac, lag, ramp, real};
 use crate::paint::{BACKDROP, Ink, Palette, Rgb};
 use crate::recipe::{Glyphs, Recipe};
 use crate::stage::{Canvas, Shader, Stage, TICK_SECS};
@@ -30,6 +31,16 @@ const BEAT: f64 = 12.0;
 const EXPOSURE: f64 = 0.4;
 const HEADLIGHT: Rgb = Rgb(255.0, 232.0, 190.0);
 const BRAKE: Rgb = Rgb(240.0, 56.0, 48.0);
+/// The share of their top speed below which the road is jammed, the seconds of it, give or take
+/// half, before an ambulance is called, and the cells a second it makes.
+const JAMMED: f64 = 0.55;
+const CALL: f64 = 100.0;
+const SIREN: f64 = 9.0;
+
+/// The seconds of jam before the next ambulance.
+fn call(luck: &mut Rng) -> f64 {
+    CALL * (0.5 + luck.unit())
+}
 
 #[derive(Clone, Copy)]
 struct Car {
@@ -48,11 +59,22 @@ struct Gridlock {
     film: [(f64, f64); BACKDROP],
     /// The share of their top speed the cars make, smoothed.
     flow: f64,
+    /// The ambulances' own draws, the seconds the road has been jammed, the seconds at which one is
+    /// called, and the column of the one on the road.
+    luck: Rng,
+    stood: f64,
+    call: f64,
+    ambulance: Option<f64>,
 }
 
 impl Gridlock {
     fn new(seed: u64) -> Self {
+        let mut luck = Rng::new(!seed);
         Self {
+            stood: 0.0,
+            call: call(&mut luck),
+            ambulance: None,
+            luck,
             rng: Rng::new(seed),
             cars: Vec::new(),
             phase: 0.0,
@@ -125,6 +147,20 @@ impl Shader for Gridlock {
             }
         }
         self.flow = lag(self.flow, made / real(self.cars.len().max(1)), 0.8);
+        if stage.busy() && self.flow < JAMMED {
+            self.stood += TICK_SECS;
+        } else {
+            self.stood = lag(self.stood, 0.0, /*tau*/ 10.0);
+        }
+        self.ambulance = match self.ambulance {
+            None if self.stood > self.call => {
+                (self.stood, self.call) = (0.0, call(&mut self.luck));
+                Some(0.0)
+            }
+            on_road => on_road
+                .map(|at| at + SIREN * TICK_SECS)
+                .filter(|&at| at < real(BACKDROP)),
+        };
     }
 
     fn status(&self, stage: &Stage, palette: Palette, canvas: &mut Canvas) {
@@ -137,6 +173,14 @@ impl Shader for Gridlock {
                 tint.blend(palette.bg, 0.62 * (1.0 - (-4.0 * light).exp()))
             })
             .collect();
+        if let Some(at) = self.ambulance {
+            let strobe = usize::from(frac(stage.t / 0.26) < 0.5);
+            for (k, lamp) in [BRAKE, AZURE].into_iter().enumerate() {
+                if let Some(column) = canvas.backdrop.get_mut(cell(at) + (k + strobe) % 2) {
+                    *column = lamp.blend(palette.bg, 0.9);
+                }
+            }
+        }
         canvas.mark = vec![self.bullet(stage, palette)];
     }
 
