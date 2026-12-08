@@ -8,14 +8,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/draught/draught.css">
 <style>
+/*FACES*/
 .stage > .rule-head { margin: 14px 0 2px; font-size: 13px; }
 .stage > .rule-head + p { max-width: 96ch; margin: 2px 0 0; color: var(--muted); }
-.sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); gap: 24px 30px; margin: 12px 0 30px; }
+.sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(500px, 100%), 1fr)); gap: 24px 30px; margin: 12px 0 30px; }
 .proof h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 3px; font-size: 16px; font-weight: inherit; }
 .proof h3 > .lbl { margin-left: auto; }
 .proof p { max-width: 68ch; margin: 0 0 4px; }
 .proof .when { color: var(--muted); }
-.proof canvas { display: block; margin: 7px 0 5px; border: 1px solid var(--edge); }
+.proof canvas { display: block; max-width: 100%; height: auto; margin: 7px 0 5px; border: 1px solid var(--edge); }
 .proof .foot { display: flex; align-items: center; gap: 8px; }
 .proof .readout { min-width: 148px; }
 </style>
@@ -63,10 +64,12 @@ window.addEventListener('unhandledrejection', event => fault(event.reason));
 // The cell in device pixels: every edge is snapped, so slabs meet without seams.
 const dpr = window.devicePixelRatio || 1;
 const size = Math.round(16 * dpr);
-const font = `${size}px "JetBrains Mono NL", "JetBrains Mono", "DejaVu Sans Mono", monospace`;
-const probe = document.createElement('canvas').getContext('2d');
-probe.font = font;
-const cw = Math.ceil(probe.measureText('M').width), ch = Math.round(1.4 * size), baseline = Math.round(1.02 * size);
+// The sheet carries its own faces, so that it reads alike wherever it is opened; the cell's width
+// waits for them.
+const FACES = ['Proof Mono', 'Proof Symbols', 'Proof Signs'];
+const font = `${size}px ${FACES.map(face => `"${face}"`).join(', ')}, monospace`;
+const ch = Math.round(1.4 * size), baseline = Math.round(1.02 * size);
+let cw;
 
 function slab(ctx, col, x0, y0, x1, y1) {
   const left = Math.round((col + x0) * cw), top = Math.round(y0 * ch);
@@ -154,7 +157,6 @@ function canvas() {
   el.width = COLS * cw;
   el.height = ch;
   el.style.width = el.width / dpr + 'px';
-  el.style.height = el.height / dpr + 'px';
   const ctx = el.getContext('2d');
   ctx.textAlign = 'center';
   return ctx;
@@ -226,7 +228,10 @@ function reflect() {
 async function main() {
   const wasm = Uint8Array.from(atob($('wasm').textContent.trim()), c => c.charCodeAt(0));
   x = (await WebAssembly.instantiate(wasm, {})).instance.exports;
-  await document.fonts.load(font, '●ж');
+  await Promise.all(FACES.flatMap(face => [400, 700].map(weight => document.fonts.load(`${weight} ${size}px "${face}"`))));
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = font;
+  cw = Math.ceil(probe.measureText('M').width);
   build();
   $('ground').addEventListener('click', event => {
     const key = event.target.closest('button');
