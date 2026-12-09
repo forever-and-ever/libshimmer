@@ -2,7 +2,7 @@
 
 A hype reel is at most twenty silent seconds of one shimmer at work, for a social feed: a terminal
 card, the transcript of an agent's turn, and under it the status row the shimmer paints.
-`media/hype.py` cuts a reel from a reel file kept here. The reel itself goes to the demo directory
+`media/hype.py` cuts a reel from a reel file kept here. The reel itself goes to `~/programming/projects/demos`
 and is never committed.
 
 ## Manner
@@ -10,8 +10,8 @@ and is never committed.
 - **The status row is the subject, and the camera does not move.** One frame, hard cuts. Nothing
   zooms, pans or eases; at a cut the row dips for a few frames and everything else holds still.
 - **The text is dry.** The transcript is plausible work, written straight: a prompt, tool calls,
-  their output, a verdict. It never mentions the shimmer and it describes it exactly. Belousov's
-  pipeline goes red, blue, red while the reaction does. The best line is a number that is also the
+  their output, a verdict. It never mentions the shimmer and it describes it exactly: in Belousov's
+  reel a pipeline goes red, blue, red while the reaction does. The best line is a number that is also the
   recipe's own: a count, a diff stat, a test total. Explain nothing, and leave no line that is only
   a joke.
 - **The caption is the host's**: what an agent would show while it did this work ("Waiting for CI
@@ -30,8 +30,8 @@ and is never committed.
 ## Finding the moments
 
 A scene replays a reenactment: a seed, a script whose grammar `media/proof/src/lib.rs` owns, and
-the seconds of it to show. The proof sheets in `media/proof` list each recipe's moments with a seed
-and a script to start from. A caption changes what many recipes do, so look again under the reel's
+the seconds of it to show. The proof sheets in `media/proof` list moments beside the seed and the script
+that reach them. A caption changes what many recipes do, so look again under the reel's
 own:
 
 - `cargo run -q --release --manifest-path media/proof/Cargo.toml --bin probe -- RECIPE SEED SCRIPT

@@ -1,6 +1,6 @@
 slug = "belousov"
-title = "belousov: redrawn"
-description = "Belousov redrawn: a spiral in a dish sets off chemical waves along the caption."
+title = "belousov"
+description = "Belousov: a spiral in a dish sets off chemical waves along the caption."
 where = "the real crate, compiled to wasm"
 
 [[group]]

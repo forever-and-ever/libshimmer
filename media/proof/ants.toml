@@ -1,7 +1,7 @@
 slug = "ants"
-title = "ants: a prototype"
-description = "A leafcutter colony on a scent trail, as a prototype shimmer."
-where = "branch ants · the real crate, compiled to wasm"
+title = "ants"
+description = "Ants: a leafcutter colony works a scent trail across the caption."
+where = "the real crate, compiled to wasm"
 
 [[group]]
 name = "The colony"
@@ -71,7 +71,7 @@ script = "c=Carrying_it_all_home b:248"
 start = 211.3
 span = 32.0
 what = "The trail washes out. The ants drop their leaves where they stand and run for the nest; a leaf dropped among the words greens its letter. When it stops, a scout has to find the plant again, and the dropped leaves are picked up on the way."
-when = "In this prototype, every 100 to 300 seconds of work."
+when = "Every 100 to 300 seconds of work."
 
 [[group.proof]]
 recipe = "Ants"
@@ -82,7 +82,7 @@ script = "c=Carrying_it_all_home b:30 b4:178"
 start = 190.7
 span = 14.0
 what = "A bird comes in over the open ground and takes the first ant it reaches; the colony keeps to the nest for a few seconds. Among the words they are safe."
-when = "In this prototype, 35 to 105 seconds of as many ants out as the trail bears."
+when = "After 35 to 105 seconds of as many ants out as the trail bears."
 
 [[group.proof]]
 recipe = "Ants"

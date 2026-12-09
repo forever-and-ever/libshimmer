@@ -6,7 +6,7 @@ Animated status lines. Let it shimmer!
 
 Workload-dependent animations, with workload defined by the caller, can spruce up any status line, loading bar or similar.
 
-- 40 recipes; the reel shows each one playing its own name
+- 42 recipes; the reel shows each one playing its own name
 - no clock, no threads, no I/O: time goes in, cells come out
 
 ## Use

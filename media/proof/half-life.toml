@@ -1,7 +1,7 @@
 slug = "half-life"
-title = "half-life: a prototype"
-description = "A heavy nucleus decaying down its series in a cloud chamber, as a prototype shimmer."
-where = "branch half-life · the real crate, compiled to wasm"
+title = "half-life"
+description = "Half-Life: a heavy nucleus decays down its series in a cloud chamber."
+where = "the real crate, compiled to wasm"
 
 [[group]]
 name = "The chamber"
@@ -60,7 +60,7 @@ script = "c=Carrying_it_all_home b:121"
 start = 95.7
 span = 24.0
 what = "A stray neutron crosses the chamber, the letters showing through it, and the nucleus keeps it: the mass goes up by one, and two β later it is a fissile nuclide of the next series over."
-when = "In this prototype a neutron strays in every 45 to 135 seconds of brisk work; most nuclei keep it."
+when = "A neutron strays in every 45 to 135 seconds of brisk work; most nuclei keep it."
 
 [[group.proof]]
 recipe = "Half-Life"
@@ -82,4 +82,4 @@ script = "c=Carrying_it_all_home b:273"
 start = 245.5
 span = 26.0
 what = "Three nuclei of uranium-235 are loaded at once, and a neutron finds one: the neutrons it frees split the others."
-when = "In this prototype, one loading of uranium-235 in eight."
+when = "One loading of uranium-235 in eight."
