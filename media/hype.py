@@ -4,7 +4,7 @@
 # dependencies = ["fonttools", "numpy", "pillow>=11"]
 # ///
 """Cuts a hype reel: one shimmer of this checkout at work on a terminal's status row, under the
-transcript of the work it is waiting on, as some twenty silent seconds of 1920x1080 H.264.
+transcript of the work it is waiting on, as at most twenty silent seconds of 1920x1080 H.264.
 
 usage: media/hype.py REEL.toml           write the reel and its contact sheet
        media/hype.py REEL.toml stills    write the contact sheet alone
@@ -40,6 +40,8 @@ CRATE = HERE / "proof" / "Cargo.toml"
 DEMOS = Path.home() / "programming" / "projects" / "demos"
 
 W, H, FPS = 1920, 1080, 30
+#: Seconds a reel may run.
+LIMIT = 20
 #: libshimmer's tick, in seconds.
 TICK = 0.032
 #: Frames the status row takes to dip into the card before a cut and to rise from it after, and the reel to fade out.
@@ -404,6 +406,8 @@ def main() -> None:
             raise SystemExit(__doc__)
     reel = Reel(Path(path))
     print(reel)
+    if reel.frames > LIMIT * FPS:
+        raise SystemExit(f"hype.py: a reel has {LIMIT} s: show less")
     out = DEMOS / f"libshimmer-hype-{reel.name}.mp4"
     # A quarter and three quarters of the way through each shot.
     picks = [shot.first + shot.frames * quarter // 4 for shot in reel.shots for quarter in (1, 3)]

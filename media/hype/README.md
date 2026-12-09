@@ -1,6 +1,6 @@
 # Hype reels
 
-A hype reel is some twenty silent seconds of one shimmer at work, for a social feed: a terminal
+A hype reel is at most twenty silent seconds of one shimmer at work, for a social feed: a terminal
 card, the transcript of an agent's turn, and under it the status row the shimmer paints.
 `media/hype.py` cuts a reel from a reel file kept here. The reel itself goes to the demo directory
 and is never committed.
@@ -18,8 +18,10 @@ and is never committed.
   to settle"), never the recipe's name.
 - **Show the range, one thing a scene.** Brisk work first, held long enough to read the prompt
   under; then what more work does; the one rare moment worth its seconds; last the wait or the
-  rest. Three to five scenes.
-- **Twenty seconds**, give or take two. `hype.py` prints the cut and its length.
+  rest.
+- **Get to the point.** A reel runs while its shimmer has something new to show and no longer. A
+  recipe with one idea is done in ten seconds; only a story with a rare moment in it earns the
+  twenty that `hype.py` allows.
 - **Say little.** Eight lines of at most 48 columns keep the type above 50 px, which a phone needs;
   `hype.py` prints the size it found. A line wants a second and a half before the next arrives.
 - **The timer tells the afternoon.** `elapsed` going from 47 seconds to two hours between scenes
