@@ -132,13 +132,26 @@ impl Shimmer {
     /// Paints the status line's lead and backdrop. A still mark is absent, and still letters are
     /// the caption verbatim, without styling, tail, or backdrop.
     pub fn status(&self, palette: Palette, motion: Motion) -> Row {
-        let mut canvas = Canvas {
-            letters: vec![Ink::default(); self.stage.caption.len()],
-            ..Canvas::default()
-        };
-        self.shader.status(&self.stage, palette, &mut canvas);
-        crate::rest::settle(&mut canvas, &self.stage, palette);
-        Row::paint(&self.stage.caption, canvas, motion)
+        let mut canvas = Canvas::default();
+        if motion.mark || motion.letters {
+            self.shader.status(&self.stage, palette, &mut canvas);
+            if !motion.mark {
+                canvas.mark.clear();
+            }
+            if motion.letters {
+                // Rest tints even the letters a shader leaves unpainted.
+                canvas
+                    .letters
+                    .resize(self.stage.caption.len(), Ink::default());
+            } else {
+                canvas = Canvas {
+                    mark: canvas.mark,
+                    ..Canvas::default()
+                };
+            }
+            crate::rest::settle(&mut canvas, &self.stage, palette);
+        }
+        Row::paint(&self.stage.caption, canvas)
     }
 
     /// Paints the bullet in front of a running sub-task, one cell wide.

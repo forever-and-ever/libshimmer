@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- fix a panic in Attention on captions made only of spaces or other separators
+- compare attention patterns without building a matrix per head, and skip painting when both the mark and the letters are still
+- keep preview cues in phase with the song at long uptimes
+
 ## 1.3.0
 
 - add two recipes: Ants, leafcutters working a scent trail across the caption until rain or a bird breaks it up; and Half-Life, a heavy nucleus decaying down its series to lead, which now and then keeps a stray neutron or splits on one

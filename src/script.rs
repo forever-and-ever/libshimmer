@@ -62,11 +62,6 @@ static CYCLE: [Segment; 5] = [
     },
 ];
 
-/// Seconds in one cycle.
-fn length() -> f64 {
-    CYCLE.iter().map(|segment| segment.length).sum()
-}
-
 /// The segment under way `t` seconds into a cycle.
 fn segment(t: f64) -> &'static Segment {
     let mut end = 0.0;
@@ -82,15 +77,15 @@ fn segment(t: f64) -> &'static Segment {
 /// Units a second arriving `t` seconds into a cycle: the host's own output while it works, and
 /// every lump draining.
 fn inflow(t: f64) -> f64 {
-    let length = length();
+    let period = seconds(SONG);
     // A lump drains on through later cycles, so each cycle meets every earlier one's remainder.
-    let echoes = 1.0 / -(-length / DRAIN).exp_m1();
+    let echoes = 1.0 / -(-period / DRAIN).exp_m1();
     let mut end = 0.0;
     let mut drained = 0.0;
     for segment in &CYCLE {
         end += segment.length;
         if let Work::Wait { lump } = segment.work {
-            drained += lump / DRAIN * (-(t - end).rem_euclid(length) / DRAIN).exp() * echoes;
+            drained += lump / DRAIN * (-(t - end).rem_euclid(period) / DRAIN).exp() * echoes;
         }
     }
     match segment(t).work {
@@ -113,7 +108,10 @@ pub struct Cue {
 
 /// The cue `at` into the looping script.
 pub fn cue(at: Duration) -> Cue {
-    let t = at.as_secs_f64() % length();
+    // Reduce before converting to seconds: at long uptimes a float can
+    // round the final nanosecond of a segment into the next one.
+    let cycle = SONG / u64::from(SAMPLE_RATE);
+    let t = Duration::new(at.as_secs() % cycle, at.subsec_nanos()).as_secs_f64();
     let segment = segment(t);
     Cue {
         spell: match segment.work {

@@ -164,20 +164,19 @@ pub struct Row {
 }
 
 impl Row {
-    /// Paints `canvas` over `caption` as `motion` allows.
-    pub(crate) fn paint(caption: &Caption, canvas: Canvas, motion: Motion) -> Self {
-        let mut row = Self::default();
-        if motion.mark && !canvas.mark.is_empty() {
+    pub(crate) fn paint(caption: &Caption, canvas: Canvas) -> Self {
+        let furniture =
+            canvas.mark.len() + usize::from(!canvas.mark.is_empty()) + canvas.tail.len();
+        let mut row = Self {
+            text: String::with_capacity(caption.byte_len() + 4 * furniture),
+            cells: Vec::with_capacity(caption.len() + furniture),
+            backdrop: canvas.backdrop,
+        };
+        if !canvas.mark.is_empty() {
             for ink in canvas.mark {
                 row.put(ink, "•");
             }
             row.put(Ink::default(), " ");
-        }
-        if !motion.letters {
-            for letter in caption.iter() {
-                row.put(Ink::default(), letter);
-            }
-            return row;
         }
         let mut letters = canvas.letters.into_iter();
         for letter in caption.iter() {
@@ -186,7 +185,6 @@ impl Row {
         for ink in canvas.tail {
             row.put(ink, " ");
         }
-        row.backdrop = canvas.backdrop;
         row.backdrop.truncate(BACKDROP);
         row
     }

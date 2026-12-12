@@ -107,6 +107,11 @@ fn every_recipe_keeps_its_promises_through_the_script() {
                 inspect(&shimmer, caption);
             }
         }
+        // Separators can fill a caption without forming even one word.
+        shimmer.show(" \u{3000}");
+        shimmer.advance(TICK * 4);
+        inspect(&shimmer, " \u{3000}");
+        shimmer.show(MIXED);
         shimmer.set_spell(Spell::Idle);
         for _ in 0..TAKE / 4 {
             shimmer.advance(TICK);
@@ -126,7 +131,7 @@ static CAPTIONS: [&str; 5] = [
 
 #[derive(Clone, Debug)]
 enum Command {
-    Show(&'static str),
+    Show(String),
     Cast(Spell),
     Set(f64),
     Hear(Vec<f32>),
@@ -136,7 +141,7 @@ enum Command {
 impl Command {
     fn apply(&self, shimmer: &mut Shimmer) {
         match *self {
-            Command::Show(caption) => shimmer.show(caption),
+            Command::Show(ref caption) => shimmer.show(caption),
             Command::Cast(spell) => shimmer.set_spell(spell),
             Command::Set(level) => shimmer.set_intensity(crate::Intensity::new(level)),
             Command::Hear(ref sound) => shimmer.hear(sound),
@@ -147,7 +152,11 @@ impl Command {
 
 fn commands() -> impl Strategy<Value = Vec<Command>> {
     let command = prop_oneof![
-        prop::sample::select(&CAPTIONS[..]).prop_map(Command::Show),
+        prop_oneof![
+            prop::sample::select(&CAPTIONS[..]).prop_map(str::to_owned),
+            prop::collection::vec(any::<char>(), 0..48).prop_map(String::from_iter),
+        ]
+        .prop_map(Command::Show),
         prop_oneof![Just(Spell::Idle), Just(Spell::Busy), Just(Spell::Wait)]
             .prop_map(Command::Cast),
         any::<f64>().prop_map(Command::Set),
@@ -157,43 +166,31 @@ fn commands() -> impl Strategy<Value = Vec<Command>> {
     prop::collection::vec(command, 0..48)
 }
 
-/// Everything `shimmer` paints, as text, so that NaN channels compare equal.
-fn paint(shimmer: &Shimmer) -> String {
-    let rows = MOTIONS.map(|motion| shimmer.status(PALETTE, motion));
-    format!("{rows:?} {:?}", shimmer.bullet(PALETTE))
+fn paint(shimmer: &Shimmer) -> ([Row; 4], Ink) {
+    (
+        MOTIONS.map(|motion| shimmer.status(PALETTE, motion)),
+        shimmer.bullet(PALETTE),
+    )
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig::with_cases(128))]
 
-    /// P2 and P9: twins under one command sequence paint alike, and no command panics.
+    /// P2, P3 and P9: any command sequence replays exactly, even if
+    /// the host splits each non-stale gap across two frames.
     #[test]
-    fn twins_paint_alike(recipe in 0..stock::ROSTER.len(), seed: u64, commands in commands()) {
-        let summon = || Shimmer::new(&stock::ROSTER[recipe], seed, Glyphs::OCTANTS).unwrap();
-        let mut twins: [Shimmer; 2] = [summon(), summon()];
-        for command in &commands {
-            for twin in &mut twins {
-                command.apply(twin);
-            }
-            prop_assert_eq!(paint(&twins[0]), paint(&twins[1]));
-        }
-    }
-
-    /// P3: `advance(a)` then `advance(b)` paints as `advance(a + b)` while `a + b` stays within
-    /// `STALE`.
-    #[test]
-    fn split_gaps_paint_alike(
+    fn replay_preserves_paint(
         recipe in 0..stock::ROSTER.len(),
         seed: u64,
         commands in commands(),
-        cut: u64,
+        cut: Option<u64>,
     ) {
         let summon = || Shimmer::new(&stock::ROSTER[recipe], seed, Glyphs::OCTANTS).unwrap();
         let (mut whole, mut split): (Shimmer, Shimmer) = (summon(), summon());
         for command in &commands {
             command.apply(&mut whole);
-            match *command {
-                Command::Advance(dt) if dt <= STALE => {
+            match (command, cut) {
+                (&Command::Advance(dt), Some(cut)) if dt <= STALE => {
                     let nanos = u64::try_from(dt.as_nanos()).unwrap();
                     let first = Duration::from_nanos(cut % (nanos + 1));
                     split.advance(first);

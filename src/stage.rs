@@ -33,7 +33,7 @@ pub(crate) trait Shader: Send + Sync {
 pub(crate) struct Canvas {
     /// The mark, one ink per cell; an ink without a glyph paints `•`.
     pub(crate) mark: Vec<Ink>,
-    /// One ink per caption grapheme, which the shimmer fills with default inks before painting.
+    /// One ink per caption grapheme; missing inks fall back to plain text.
     pub(crate) letters: Vec<Ink>,
     /// Cells after the letters, one ink each; an ink without a glyph paints a space.
     pub(crate) tail: Vec<Ink>,
@@ -58,6 +58,10 @@ impl Caption {
                 .map(|(at, letter)| at + letter.len())
                 .collect(),
         }
+    }
+
+    pub(crate) fn byte_len(&self) -> usize {
+        self.text.len()
     }
 
     /// The number of graphemes.
@@ -163,11 +167,14 @@ impl Stage {
 
     /// One ink per caption grapheme, from its index and text.
     pub(crate) fn letters(&self, mut paint: impl FnMut(usize, &str) -> Ink) -> Vec<Ink> {
-        self.caption
-            .iter()
-            .enumerate()
-            .map(|(i, letter)| paint(i, letter))
-            .collect()
+        let mut inks = Vec::with_capacity(self.caption.len());
+        inks.extend(
+            self.caption
+                .iter()
+                .enumerate()
+                .map(|(i, letter)| paint(i, letter)),
+        );
+        inks
     }
 
     /// Casts `spell`, restarting its age; whether it differs from the spell before.

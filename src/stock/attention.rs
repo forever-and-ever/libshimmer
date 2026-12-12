@@ -11,6 +11,8 @@
 //! the first word, as real heads rest theirs on the first token. Only the heads that find
 //! something in a caption take a pass at it, and of two that find the same, only one.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::FABLE;
 use crate::Spell;
 use crate::kit::{
@@ -71,7 +73,33 @@ enum Kind {
     Content,
 }
 
+/// Relations decided by the words before the query. Capture each prefix
+/// once rather than scanning it again for every pair of letters.
+#[derive(Clone, Copy, Default)]
+struct Prefix {
+    verb: Option<usize>,
+    site: Option<usize>,
+    phrase: usize,
+    rarest: f64,
+}
+
+impl Prefix {
+    fn include(&mut self, index: usize, word: &Word) {
+        if !matches!(word.kind, Kind::Content | Kind::Determiner) {
+            self.phrase = index + 1;
+        }
+        if word.kind == Kind::Verb {
+            self.verb = Some(index);
+        }
+        if matches!(word.kind, Kind::Verb | Kind::Content) {
+            self.site = Some(index);
+        }
+        self.rarest = self.rarest.max(word.rarity);
+    }
+}
+
 struct Word {
+    before: Prefix,
     kind: Kind,
     /// The word as written, and its letters and digits in lower case.
     raw: String,
@@ -93,6 +121,16 @@ struct Letter {
     text: String,
     blank: bool,
     word: usize,
+}
+
+impl Letter {
+    fn family(&self) -> &str {
+        if "aeiou".contains(self.text.as_str()) {
+            "a"
+        } else {
+            &self.text
+        }
+    }
 }
 
 /// The caption as the heads see it.
@@ -125,6 +163,7 @@ impl Reading {
             let bracket = BRACKETS.contains(letter);
             if !blank && (bracket || !open) {
                 words.push(Word {
+                    before: Prefix::default(),
                     kind: Kind::Content,
                     raw: String::new(),
                     core: String::new(),
@@ -147,11 +186,15 @@ impl Reading {
                 word: words.len() - usize::from(!blank),
             });
         }
-        let last = words.len().saturating_sub(1);
+        // A run of blanks has graphemes but no word for any of them.
+        let Some(last) = words.len().checked_sub(1) else {
+            return Self::default();
+        };
         for letter in letters.iter_mut() {
             letter.word = letter.word.min(last);
         }
         let mut brackets: Vec<usize> = Vec::new();
+        let mut prefix = Prefix::default();
         for w in 0..words.len() {
             let outer = brackets.last().copied();
             let opener = outer.map(|outer| words[outer].raw.clone());
@@ -216,6 +259,8 @@ impl Reading {
             if word.kind == Kind::Content {
                 word.rarity = rarity(core);
             }
+            word.before = prefix;
+            prefix.include(w, word);
         }
         reading
     }
@@ -270,15 +315,42 @@ impl Head {
         }
     }
 
-    /// The weight the query at letter `q` gives letter `j` behind it, from 0 to 1.
+    fn links(self, reading: &Reading, q: usize) -> impl Iterator<Item = (usize, f64)> + Clone {
+        let a = reading.letters[q].word;
+        let from = &reading.words[a];
+        let before = from.before;
+        // Blanks belong to the following word. A word's interval starts
+        // immediately after the preceding word's last nonblank.
+        let start = |word: usize| word.checked_sub(1).map_or(0, |i| reading.words[i].end);
+        let word = |target: Option<usize>| target.map_or(0..0, |i| start(i)..reading.words[i].end);
+        let range = match self {
+            Self::Previous => q.saturating_sub(2)..q,
+            Self::Kin | Self::Lead => 0..q,
+            Self::Assembly if q >= from.stem => start(a)..from.stem,
+            head if head.cumulative() => 0..start(a),
+            Self::Modifier if from.kind == Kind::Content => start(before.phrase)..start(a),
+            Self::Governor if matches!(from.kind, Kind::Content | Kind::Verb) => word(before.verb),
+            Self::Preposition if from.kind == Kind::Preposition => word(before.site),
+            Self::Preposition if matches!(from.kind, Kind::Content | Kind::Determiner) => word(
+                before
+                    .phrase
+                    .checked_sub(1)
+                    .filter(|&i| reading.words[i].kind == Kind::Preposition),
+            ),
+            Self::Bracket => word(from.within),
+            _ => 0..0,
+        };
+        range.filter_map(move |j| {
+            let weight = self.weigh(reading, q, j);
+            (weight > 0.0).then_some((j, weight))
+        })
+    }
+
+    /// The range in `links` has already masked irrelevant letters.
     fn weigh(self, reading: &Reading, q: usize, j: usize) -> f64 {
         let Reading { letters, words } = reading;
         let (a, b) = (letters[q].word, letters[j].word);
         let (from, to) = (&words[a], &words[b]);
-        let vowel = |letter: &Letter| "aeiou".contains(letter.text.as_str());
-        // a noun phrase is a run of nouns, what modifies them, and their determiner
-        let phrase = |word: &Word| matches!(word.kind, Kind::Content | Kind::Determiner);
-        let verb = |word: &Word| word.kind == Kind::Verb;
         match self {
             // the letter before, and a little of the one before that
             Self::Previous => match q - j {
@@ -289,7 +361,7 @@ impl Head {
             // the same letter, or faintly another vowel
             Self::Kin if letters[j].blank => 0.0,
             Self::Kin if letters[j].text == letters[q].text => 1.0,
-            Self::Kin => 0.25 * f64::from(vowel(&letters[q]) && vowel(&letters[j])),
+            Self::Kin => 0.25 * f64::from(letters[q].family() == letters[j].family()),
             // the head of every word, the query's own above the rest
             Self::Lead if j != to.first || to.kind == Kind::Bracket => 0.0,
             Self::Lead => {
@@ -299,17 +371,11 @@ impl Head {
                     0.6
                 }
             }
-            // from a suffix, the stem it was cut from
-            Self::Assembly => f64::from(a == b && q >= from.stem && j < from.stem),
-            // an earlier copy of the query's word
-            Self::Duplicate => f64::from(b < a && !to.core.is_empty() && to.core == from.core),
-            // the word that followed an earlier copy
-            Self::Induction => f64::from(
-                (1..a).contains(&b) && !from.core.is_empty() && words[b - 1].core == from.core,
-            ),
-            // from a noun, what stands before it in its phrase
-            Self::Modifier if from.kind != Kind::Content || b >= a => 0.0,
-            Self::Modifier if !words[b..a].iter().all(phrase) => 0.0,
+            Self::Assembly | Self::Preposition => 1.0,
+            Self::Duplicate => f64::from(!from.core.is_empty() && to.core == from.core),
+            Self::Induction => {
+                f64::from(b > 0 && !from.core.is_empty() && words[b - 1].core == from.core)
+            }
             Self::Modifier => {
                 if b + 1 == a && to.kind == Kind::Content {
                     1.0
@@ -317,41 +383,16 @@ impl Head {
                     0.6
                 }
             }
-            // from a noun, the verb that governs it, and from a verb, faintly, the verb before
-            Self::Governor if words[..a].iter().rposition(verb) != Some(b) => 0.0,
-            Self::Governor => match from.kind {
-                Kind::Content => 1.0,
-                Kind::Verb => 0.6,
-                _ => 0.0,
-            },
-            // from a preposition, what it attaches to; from its phrase, the preposition
-            Self::Preposition if from.kind == Kind::Preposition => {
-                let site = |word: &Word| matches!(word.kind, Kind::Verb | Kind::Content);
-                f64::from(words[..a].iter().rposition(site) == Some(b))
-            }
-            Self::Preposition => {
-                let run = words[..=a]
-                    .iter()
-                    .rev()
-                    .take_while(|word| phrase(word))
-                    .count();
-                f64::from(run > 0 && a + 1 == b + 1 + run && to.kind == Kind::Preposition)
-            }
-            // the rarest word so far
-            Self::Rare if b >= a => 0.0,
-            Self::Rare => {
-                let rarest = words[..a]
-                    .iter()
-                    .map(|word| word.rarity)
-                    .fold(0.0, f64::max);
-                if rarest > 0.0 {
-                    (to.rarity / rarest).powi(4)
+            Self::Governor => {
+                if from.kind == Kind::Content {
+                    1.0
                 } else {
-                    0.0
+                    0.6
                 }
             }
+            Self::Rare if from.before.rarest == 0.0 => 0.0,
+            Self::Rare => (to.rarity / from.before.rarest).powi(4),
             // the bracket still open, and from the one that closes it, in full
-            Self::Bracket if from.within != Some(b) => 0.0,
             Self::Bracket => {
                 if from.kind == Kind::Bracket {
                     1.0
@@ -360,15 +401,113 @@ impl Head {
                 }
             }
             // anything behind that looks like a name
-            Self::Name => f64::from(b < a && to.named),
+            Self::Name => f64::from(to.named),
         }
     }
 
-    /// Every weight the head gives in `reading`, query by query.
-    fn pattern(self, reading: &Reading) -> Vec<f64> {
-        (0..reading.letters.len())
-            .flat_map(|q| (0..q).map(move |j| self.weigh(reading, q, j)))
-            .collect()
+    /// Skip entire zero regions before comparing two traces. In particular,
+    /// neither an unseen word nor an unseen letter has a predecessor to find.
+    fn start(self, reading: &Reading) -> Option<usize> {
+        let Reading { letters, words } = reading;
+        match self {
+            Self::Kin => {
+                let mut seen = BTreeSet::new();
+                letters
+                    .iter()
+                    .position(|letter| !letter.blank && !seen.insert(letter.family()))
+            }
+            Self::Duplicate | Self::Induction => {
+                let gap = usize::from(matches!(self, Self::Induction));
+                let mut first = BTreeMap::new();
+                for (i, word) in words.iter().enumerate() {
+                    if !word.core.is_empty() && *first.entry(&word.core).or_insert(i) + gap < i {
+                        return Some(words[i - 1].end);
+                    }
+                }
+                None
+            }
+            Self::Lead => words
+                .iter()
+                .find(|word| word.kind != Kind::Bracket)
+                .map(|word| word.first + 1),
+            Self::Name => words.iter().find(|word| word.named).map(|word| word.end),
+            Self::Rare => words
+                .iter()
+                .find(|word| word.rarity > 0.0)
+                .map(|word| word.end),
+            _ => Some(1),
+        }
+    }
+
+    /// The nonzero entries of this head's causal matrix, in query order.
+    /// Compare them only up to the first mismatch. In particular, never
+    /// materialize a triangular array of weights for each head.
+    fn pattern(self, reading: &Reading) -> impl Iterator<Item = (usize, usize, f64)> + Clone {
+        let start = self.start(reading).unwrap_or(reading.letters.len());
+        (start..reading.letters.len()).flat_map(move |q| {
+            self.links(reading, q)
+                .map(move |(j, weight)| (q, j, weight))
+        })
+    }
+
+    /// These heads score earlier words, not individual letters. For a
+    /// repeated query core and unchanged rarity scale, earlier columns
+    /// keep their weights; only the word just passed can distinguish them.
+    fn cumulative(self) -> bool {
+        matches!(
+            self,
+            Self::Duplicate | Self::Induction | Self::Name | Self::Rare
+        )
+    }
+
+    #[expect(
+        clippy::float_cmp,
+        reason = "Head identity requires exactly equal weights, not visual similarity."
+    )]
+    fn same_prefixes(self, other: Self, reading: &Reading) -> bool {
+        let words = &reading.words;
+        (1..words.len()).all(|a| {
+            let (old, new) = (&words[a - 1], &words[a]);
+            let unchanged = |head| match head {
+                Self::Name => true,
+                Self::Rare => old.before.rarest == new.before.rarest,
+                _ => old.core == new.core,
+            };
+            let start = if unchanged(self) && unchanged(other) {
+                a - 1
+            } else {
+                0
+            };
+            (start..a).all(|b| {
+                let weight = |head: Self| head.weigh(reading, new.first, words[b].first);
+                weight(self) == weight(other)
+            })
+        })
+    }
+
+    fn distinct(reading: &Reading) -> Vec<Self> {
+        let mut traces = Vec::with_capacity(Self::ALL.len());
+        for head in Self::ALL {
+            let mut trace = head.pattern(reading);
+            let Some(first) = trace.next() else { continue };
+            let duplicate = traces
+                .iter()
+                .cloned()
+                .any(|(prior, start, rest): (Self, _, _)| {
+                    if start != first {
+                        return false;
+                    }
+                    if head.cumulative() && prior.cumulative() {
+                        head.same_prefixes(prior, reading)
+                    } else {
+                        trace.clone().eq(rest)
+                    }
+                });
+            if !duplicate {
+                traces.push((head, first, trace));
+            }
+        }
+        traces.into_iter().map(|(head, _, _)| head).collect()
     }
 }
 
@@ -413,17 +552,9 @@ impl Shader for Attention {
         if stage.captions != self.read {
             self.read = stage.captions;
             self.reading = Reading::of(stage);
-            // a head takes passes if it finds something, and something no head before it found
-            let mut live: Vec<(Head, Vec<f64>)> = Vec::new();
-            for head in Head::ALL {
-                let pattern = head.pattern(&self.reading);
-                let found = pattern.iter().any(|&weight| weight > 0.0);
-                if found && live.iter().all(|(_, seen)| *seen != pattern) {
-                    live.push((head, pattern));
-                }
-            }
+            let live = Head::distinct(&self.reading);
             let order = self.rng.sample(live.len(), live.len());
-            self.heads = order.into_iter().map(|k| live[k].0).collect();
+            self.heads = order.into_iter().map(|k| live[k]).collect();
         }
         if self.reading.words.is_empty() {
             return;
@@ -437,17 +568,17 @@ impl Shader for Attention {
         }
         let query = cell(self.at).min(n - 1);
         let head = self.head();
-        let weights: Vec<f64> = (0..query)
-            .map(|j| head.weigh(&self.reading, query, j))
-            .collect();
-        let idle = weights.iter().all(|&weight| weight <= 0.0);
+        let mut weights = head.links(&self.reading, query).peekable();
+        let idle = weights.peek().is_none();
         let letters = &self.reading.letters;
         for (j, glow) in self.glow.iter_mut().enumerate() {
             let resting = idle && letters[j].word == 0 && letters[query].word != 0;
             let weight = if resting {
                 REST
             } else {
-                weights.get(j).copied().unwrap_or(0.0)
+                weights
+                    .next_if(|&(at, _)| at == j)
+                    .map_or(0.0, |(_, weight)| weight)
             };
             *glow = lag(*glow, weight, if weight > *glow { 0.05 } else { 0.2 });
         }
